@@ -43,9 +43,10 @@ public class GitLabWebHookCause extends SCMTrigger.SCMTriggerCause {
         if (this == other) {
             return true;
         }
-        if (!(other instanceof GitLabWebHookCause that) || getClass() != that.getClass()) {
+        if (other == null || getClass() != other.getClass()) {
             return false;
         }
+        GitLabWebHookCause that = (GitLabWebHookCause) other;
         return Objects.equals(data, that.data) && Objects.equals(rawPayload, that.rawPayload);
     }
 
