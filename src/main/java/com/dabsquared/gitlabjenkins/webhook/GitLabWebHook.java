@@ -37,9 +37,14 @@ public class GitLabWebHook implements UnprotectedRootAction {
         return WEBHOOK_URL;
     }
 
-    public void getDynamic(final String projectName, final StaplerRequest2 request, StaplerResponse2 response) {
+    /**
+     * Handles GET status requests and POST GitLab webhooks. GET access is checked for Item.READ in
+     * ActionResolver. POST webhook actions validate the configured token or authenticated-endpoint permission.
+     */
+    public void doDynamic(final StaplerRequest2 request, StaplerResponse2 response) // lgtm[jenkins/csrf]
+            {
         LOGGER.log(Level.INFO, "WebHook called with url: {0}", request.getRequestURIWithQueryString());
-        actionResolver.resolve(projectName, request).execute(response);
+        actionResolver.resolve(request).execute(response);
     }
 
     @Extension
