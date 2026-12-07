@@ -132,10 +132,8 @@ class ActionResolverTest {
         String projectName = "getStatusRequiresItemRead";
         jenkins.createFreeStyleProject(projectName);
         jenkins.jenkins.setSecurityRealm(jenkins.createDummySecurityRealm());
-        jenkins.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
-                .grant(Jenkins.READ)
-                .everywhere()
-                .to("reader"));
+        jenkins.jenkins.setAuthorizationStrategy(
+                new MockAuthorizationStrategy().grant(Jenkins.READ).everywhere().to("reader"));
 
         when(request.getRestOfPath()).thenReturn(projectName + "/builds/status.png");
         when(request.getMethod()).thenReturn("GET");
