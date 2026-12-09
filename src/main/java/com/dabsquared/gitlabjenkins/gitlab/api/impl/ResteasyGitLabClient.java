@@ -3,10 +3,16 @@ package com.dabsquared.gitlabjenkins.gitlab.api.impl;
 import com.dabsquared.gitlabjenkins.gitlab.api.GitLabClient;
 import com.dabsquared.gitlabjenkins.gitlab.api.model.*;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.State;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 
 final class ResteasyGitLabClient implements GitLabClient {
+    private static final int PAGE_SIZE = 100;
+
     private final String hostUrl;
     private final GitLabApiProxy api;
     private final Function<MergeRequest, Integer> mergeRequestIdProvider;
@@ -191,7 +197,7 @@ final class ResteasyGitLabClient implements GitLabClient {
 
     @Override
     public List<Branch> getBranches(String projectId) {
-        return api.getBranches(projectId);
+        return readAllPages(page -> api.getBranches(projectId, page, PAGE_SIZE));
     }
 
     @Override
@@ -216,7 +222,7 @@ final class ResteasyGitLabClient implements GitLabClient {
 
     @Override
     public List<Label> getLabels(String projectId) {
-        return api.getLabels(projectId);
+        return readAllPages(page -> api.getLabels(projectId, page, PAGE_SIZE));
     }
 
     @Override
@@ -232,5 +238,18 @@ final class ResteasyGitLabClient implements GitLabClient {
     @Override
     public List<MergeRequest> getCommitMergeRequests(String projectId, String sha) {
         return api.getCommitMergeRequests(projectId, sha);
+    }
+
+    /**
+     * Reads every page of a list that GitLab returns in pages. Stops at the first page that adds nothing, which also
+     * ends the loop for a server that ignores the page number.
+     */
+    private static <T> List<T> readAllPages(IntFunction<List<T>> pageReader) {
+        Set<T> entries = new LinkedHashSet<>();
+        int page = 1;
+        while (entries.addAll(pageReader.apply(page))) {
+            page++;
+        }
+        return new ArrayList<>(entries);
     }
 }
