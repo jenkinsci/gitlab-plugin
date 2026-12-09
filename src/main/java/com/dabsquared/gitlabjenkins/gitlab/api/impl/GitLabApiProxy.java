@@ -68,7 +68,7 @@ interface GitLabApiProxy {
 
     List<MergeRequest> getMergeRequests(String projectId, State state, int page, int perPage);
 
-    List<Branch> getBranches(String projectId);
+    List<Branch> getBranches(String projectId, int page, int perPage);
 
     Branch getBranch(String projectId, String branch);
 
@@ -80,7 +80,7 @@ interface GitLabApiProxy {
 
     User updateUser(String userId, String email, String username, String name, String password);
 
-    List<Label> getLabels(String projectId);
+    List<Label> getLabels(String projectId, int page, int perPage);
 
     List<Pipeline> getPipelines(String projectName, String sha, String source);
 
