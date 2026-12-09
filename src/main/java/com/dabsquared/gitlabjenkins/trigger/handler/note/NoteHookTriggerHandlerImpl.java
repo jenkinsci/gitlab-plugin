@@ -73,9 +73,15 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
                 .withTargetProjectId(hook.getMergeRequest().getTargetProjectId())
                 .withBranch(hook.getMergeRequest().getSourceBranch())
                 .withSourceBranch(hook.getMergeRequest().getSourceBranch())
-                .withUserName(hook.getMergeRequest().getLastCommit().getAuthor().getName())
-                .withUserEmail(
-                        hook.getMergeRequest().getLastCommit().getAuthor().getEmail())
+                .withUserName(
+                        hook.getUser() != null && hook.getUser().getName() != null
+                                ? hook.getUser().getName()
+                                : hook.getMergeRequest()
+                                        .getLastCommit()
+                                        .getAuthor()
+                                        .getName())
+                .withUserUsername(hook.getUser() == null ? null : hook.getUser().getUsername())
+                .withUserEmail(hook.getUser() == null ? null : hook.getUser().getEmail())
                 .withSourceRepoHomepage(hook.getMergeRequest().getSource().getHomepage())
                 .withSourceRepoName(hook.getMergeRequest().getSource().getName())
                 .withSourceNamespace(hook.getMergeRequest().getSource().getNamespace())
@@ -86,6 +92,7 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
                 .withMergeRequestDescription(hook.getMergeRequest().getDescription())
                 .withMergeRequestId(hook.getMergeRequest().getId())
                 .withMergeRequestIid(hook.getMergeRequest().getIid())
+                .withMergeRequestState(hook.getMergeRequest().getState().toString())
                 .withMergeRequestTargetProjectId(hook.getMergeRequest().getTargetProjectId())
                 .withTargetBranch(hook.getMergeRequest().getTargetBranch())
                 .withTargetRepoName(hook.getMergeRequest().getTarget().getName())

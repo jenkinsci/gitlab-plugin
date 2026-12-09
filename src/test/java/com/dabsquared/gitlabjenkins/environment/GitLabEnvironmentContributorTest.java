@@ -3,10 +3,14 @@ package com.dabsquared.gitlabjenkins.environment;
 import static com.dabsquared.gitlabjenkins.cause.CauseDataBuilder.causeData;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.cause.CauseData;
 import com.dabsquared.gitlabjenkins.cause.CauseDataBuilder;
 import com.dabsquared.gitlabjenkins.cause.GitLabWebHookCause;
+import com.dabsquared.gitlabjenkins.connection.GitLabConnectionConfig;
 import hudson.EnvVars;
 import hudson.matrix.AxisList;
 import hudson.matrix.MatrixBuild;
@@ -17,6 +21,7 @@ import hudson.model.BuildListener;
 import hudson.model.FreeStyleBuild;
 import hudson.model.FreeStyleProject;
 import hudson.model.StreamBuildListener;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Collections;
@@ -40,11 +45,13 @@ class GitLabEnvironmentContributorTest {
     @BeforeAll
     static void setUp(JenkinsRule rule) {
         jenkins = rule;
+        assertEquals(1000, GitLabConnectionConfig.get().getMergeRequestDescriptionMaxLength());
     }
 
     @BeforeEach
     void setUp() {
         listener = new StreamBuildListener(jenkins.createTaskListener().getLogger(), Charset.defaultCharset());
+        GitLabConnectionConfig.get().setMergeRequestDescriptionMaxLength(1000);
     }
 
     @Test
@@ -55,6 +62,52 @@ class GitLabEnvironmentContributorTest {
         EnvVars env = b.getEnvironment(listener);
 
         assertEnv(env);
+    }
+
+    @Test
+    void rawPayload_isNotExposedWhenOptInIsOff() throws Exception {
+        FreeStyleProject p = jenkins.createFreeStyleProject();
+        p.addTrigger(new GitLabPushTrigger());
+
+        String rawPayload = "{\"event\":\"push\"}";
+        GitLabWebHookCause cause = new GitLabWebHookCause(generateCauseData(), rawPayload);
+        FreeStyleBuild build = p.scheduleBuild2(0, cause).get();
+
+        assertNull(build.getEnvironment(listener).get("gitlabWebhookPayload"));
+    }
+
+    @Test
+    void rawPayload_isExposedWhenOptInIsOn() throws Exception {
+        FreeStyleProject p = jenkins.createFreeStyleProject();
+        GitLabPushTrigger trigger = new GitLabPushTrigger();
+        trigger.setExposeRawWebhookPayload(true);
+        p.addTrigger(trigger);
+
+        String rawPayload = "{\"event\":\"push\"}";
+        GitLabWebHookCause cause = new GitLabWebHookCause(generateCauseData(), rawPayload);
+        FreeStyleBuild build = p.scheduleBuild2(0, cause).get();
+
+        assertEquals(rawPayload, build.getEnvironment(listener).get("gitlabWebhookPayload"));
+    }
+
+    @Test
+    void rawPayload_isNotExposedWhenTooLarge() throws Exception {
+        FreeStyleProject p = jenkins.createFreeStyleProject();
+        GitLabPushTrigger trigger = new GitLabPushTrigger();
+        trigger.setExposeRawWebhookPayload(true);
+        p.addTrigger(trigger);
+
+        String rawPayload = "x".repeat(16 * 1024 + 1);
+        GitLabWebHookCause cause = new GitLabWebHookCause(generateCauseData(), rawPayload);
+        FreeStyleBuild build = p.scheduleBuild2(0, cause).get();
+
+        ByteArrayOutputStream log = new ByteArrayOutputStream();
+        BuildListener capturingListener = new StreamBuildListener(log, Charset.defaultCharset());
+
+        EnvVars env = build.getEnvironment(capturingListener);
+
+        assertNull(env.get("gitlabWebhookPayload"));
+        assertTrue(log.toString(Charset.defaultCharset()).contains("too large"));
     }
 
     @Test
@@ -114,6 +167,40 @@ class GitLabEnvironmentContributorTest {
         testFreeStyleProjectLabels(
                 generateCauseDataWithLabels(Arrays.asList("test1", "test2", "test with spaces")),
                 "test1,test2,test with spaces");
+    }
+
+    @Test
+    void mergeRequestDescription_envVariableUsesConfiguredMaximumLength() {
+        String description = "description".repeat(100);
+        GitLabConnectionConfig.get().setMergeRequestDescriptionMaxLength(100);
+
+        CauseData causeData =
+                generateCauseDataBase().withMergeRequestDescription(description).build();
+
+        assertEquals(
+                description.substring(0, 100), causeData.getBuildVariables().get("gitlabMergeRequestDescription"));
+    }
+
+    @Test
+    void mergeRequestDescription_envVariableUsesDefaultMaximumLength() {
+        String description = "description".repeat(100);
+
+        CauseData causeData =
+                generateCauseDataBase().withMergeRequestDescription(description).build();
+
+        assertEquals(
+                description.substring(0, 1000), causeData.getBuildVariables().get("gitlabMergeRequestDescription"));
+    }
+
+    @Test
+    void mergeRequestDescription_envVariableCanBeUntruncated() {
+        String description = "description".repeat(100);
+        GitLabConnectionConfig.get().setMergeRequestDescriptionMaxLength(0);
+
+        CauseData causeData =
+                generateCauseDataBase().withMergeRequestDescription(description).build();
+
+        assertEquals(description, causeData.getBuildVariables().get("gitlabMergeRequestDescription"));
     }
 
     private CauseDataBuilder generateCauseDataBase() {

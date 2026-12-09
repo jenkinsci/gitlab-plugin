@@ -33,6 +33,13 @@ class ProjectIdUtilTest {
             forRemoteUrl("http://myhost", "http://myhost.com/group/project.git").expectProjectId("group/project"),
             forRemoteUrl("", "http://myhost.com/group/project.git").expectProjectId("group/project"),
             forRemoteUrl("", "http://myhost.com:group/project.git").expectProjectId("group/project"),
+            forRemoteUrl("https://gitlab.com", "https://gitlab.com/test/project/")
+                    .expectProjectId("test/project"),
+            forRemoteUrl("https://myurl.com/gitlab", "https://myurl.com/gitlab/group/project.git/")
+                    .expectProjectId("group/project"),
+            forRemoteUrl("git@gitlab.com", "git@gitlab.com:group/subgroup/project.git/")
+                    .expectProjectId("group/subgroup/project"),
+            forRemoteUrl("", "http://myhost.com/group/project/").expectProjectId("group/project"),
         };
     }
 

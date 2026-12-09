@@ -16,10 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.Action;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.State;
+import com.dabsquared.gitlabjenkins.gitlab.hook.model.User;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.MergeRequestObjectAttributesBuilder;
 import com.dabsquared.gitlabjenkins.trigger.TriggerOpenMergeRequest;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterFactory;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
+import hudson.EnvVars;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
 import hudson.model.BuildListener;
@@ -31,6 +33,7 @@ import hudson.util.OneShotEvent;
 import java.io.File;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
+import jenkins.model.Jenkins;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
@@ -57,6 +60,74 @@ class MergeRequestHookTriggerHandlerImplTest {
     static void setUp(JenkinsRule rule) {
         jenkins = rule;
         jenkins.timeout = 450;
+    }
+
+    @Test
+    void mergeRequest_exposes_webhook_triggering_user_details() throws Exception {
+        MergeRequestHookTriggerHandler handler = withConfig().build();
+
+        AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        AtomicReference<EnvVars> environmentHolder = new AtomicReference<>();
+
+        OneShotEvent buildTriggered = doHandle(
+                handler,
+                defaultMergeRequestObjectAttributes(),
+                buildHolder,
+                environmentHolder,
+                user().withName("Charlie")
+                        .withUsername("charlie")
+                        .withEmail("charlie@example.com")
+                        .build());
+
+        assertThat(buildTriggered.isSignaled(), is(true));
+        jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
+
+        EnvVars env = environmentHolder.get();
+        assertThat(env.get("gitlabUserName"), is("Charlie"));
+        assertThat(env.get("gitlabUserUsername"), is("charlie"));
+        assertThat(env.get("gitlabUserEmail"), is("charlie@example.com"));
+    }
+
+    @Test
+    void mergeRequest_uses_last_commit_author_when_webhook_user_is_missing() throws Exception {
+        MergeRequestHookTriggerHandler handler = withConfig().build();
+
+        AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        AtomicReference<EnvVars> environmentHolder = new AtomicReference<>();
+
+        OneShotEvent buildTriggered =
+                doHandle(handler, defaultMergeRequestObjectAttributes(), buildHolder, environmentHolder, null);
+
+        assertThat(buildTriggered.isSignaled(), is(true));
+        jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
+
+        EnvVars env = environmentHolder.get();
+        assertThat(env.get("gitlabUserName"), is("Alice"));
+        assertNull(env.get("gitlabUserUsername"));
+        assertThat(env.get("gitlabUserEmail"), is("alice@example.com"));
+    }
+
+    @Test
+    void mergeRequest_falls_back_when_webhook_user_name_and_email_are_missing() throws Exception {
+        MergeRequestHookTriggerHandler handler = withConfig().build();
+
+        AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        AtomicReference<EnvVars> environmentHolder = new AtomicReference<>();
+
+        OneShotEvent buildTriggered = doHandle(
+                handler,
+                defaultMergeRequestObjectAttributes(),
+                buildHolder,
+                environmentHolder,
+                user().withName(null).withUsername("charlie").withEmail(null).build());
+
+        assertThat(buildTriggered.isSignaled(), is(true));
+        jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
+
+        EnvVars env = environmentHolder.get();
+        assertThat(env.get("gitlabUserName"), is("Alice"));
+        assertThat(env.get("gitlabUserUsername"), is("charlie"));
+        assertThat(env.get("gitlabUserEmail"), is("alice@example.com"));
     }
 
     @Test
@@ -486,20 +557,15 @@ class MergeRequestHookTriggerHandlerImplTest {
     }
 
     @Test
-    void
-            mergeRequest_skips_build_when_not_push_and_not_merge_request_and_accepted_and_trigger_open_merge_request_unspecified()
-                    throws Exception {
-        GitLabPushTrigger gitLabPushTrigger = new GitLabPushTrigger();
-        gitLabPushTrigger.setTriggerOnPush(false);
-        gitLabPushTrigger.setTriggerOnMergeRequest(false);
-        gitLabPushTrigger.setTriggerOnAcceptedMergeRequest(true);
-        gitLabPushTrigger.setBranchFilterType(BranchFilterType.All);
+    void mergeRequest_does_not_build_for_update_when_old_config_has_no_open_merge_request_setting() throws Exception {
+        GitLabPushTrigger gitLabPushTrigger = triggerFromOldConfigWithoutOpenMergeRequestSetting();
+        assertThat(gitLabPushTrigger.getTriggerOpenMergeRequestOnPush(), is(TriggerOpenMergeRequest.never));
 
         MergeRequestHookTriggerHandler mergeRequestHookTriggerHandler =
                 MergeRequestHookTriggerHandlerFactory.newMergeRequestHookTriggerHandler(gitLabPushTrigger);
         final AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
         OneShotEvent buildTriggered =
-                doHandle(mergeRequestHookTriggerHandler, State.opened, Action.update, buildHolder);
+                doHandle(mergeRequestHookTriggerHandler, State.updated, Action.update, buildHolder);
 
         assertThat(buildTriggered.isSignaled(), is(false));
         assertNull(buildHolder.get());
@@ -532,6 +598,19 @@ class MergeRequestHookTriggerHandlerImplTest {
         assertThat(action.canOriginateFrom(gitSCM.getRepositories()), is(true));
     }
 
+    private GitLabPushTrigger triggerFromOldConfigWithoutOpenMergeRequestSetting() {
+        String oldConfig = """
+                <com.dabsquared.gitlabjenkins.GitLabPushTrigger>
+                    <spec></spec>
+                    <triggerOnPush>false</triggerOnPush>
+                    <triggerOnMergeRequest>false</triggerOnMergeRequest>
+                    <triggerOnAcceptedMergeRequest>true</triggerOnAcceptedMergeRequest>
+                    <branchFilterType>All</branchFilterType>
+                </com.dabsquared.gitlabjenkins.GitLabPushTrigger>
+                """;
+        return (GitLabPushTrigger) Jenkins.XSTREAM2.fromXML(oldConfig);
+    }
+
     private void do_not_build_for_state_when_nothing_enabled(State state) throws Exception {
         MergeRequestHookTriggerHandler mergeRequestHookTriggerHandler =
                 withConfig().setTriggerOnMergeRequest(false).build();
@@ -552,6 +631,60 @@ class MergeRequestHookTriggerHandlerImplTest {
 
         assertThat(buildTriggered.isSignaled(), is(false));
         assertNull(buildHolder.get());
+    }
+
+    private OneShotEvent doHandle(
+            MergeRequestHookTriggerHandler mergeRequestHookTriggerHandler,
+            MergeRequestObjectAttributesBuilder objectAttributes,
+            AtomicReference<FreeStyleBuild> buildHolder,
+            AtomicReference<EnvVars> environmentHolder,
+            User webhookUser)
+            throws Exception {
+        Git.init().setDirectory(tmp).call();
+        File.createTempFile("test", null, tmp);
+        Git git = Git.open(tmp);
+        git.add().addFilepattern("test");
+        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
+        ObjectId head = git.getRepository().resolve(Constants.HEAD);
+        String repositoryUrl = tmp.toURI().toString();
+
+        final OneShotEvent buildTriggered = new OneShotEvent();
+        FreeStyleProject project = jenkins.createFreeStyleProject();
+        project.setScm(new GitSCM(repositoryUrl));
+        project.getBuildersList().add(new TestBuilder() {
+            @Override
+            public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener)
+                    throws java.io.IOException, InterruptedException {
+                buildHolder.set((FreeStyleBuild) build);
+                environmentHolder.set(build.getEnvironment(listener));
+                buildTriggered.signal();
+                return true;
+            }
+        });
+        project.setQuietPeriod(0);
+        mergeRequestHookTriggerHandler.handle(
+                project,
+                mergeRequestHook()
+                        .withUser(webhookUser)
+                        .withObjectAttributes(objectAttributes
+                                .withTargetBranch("refs/heads/"
+                                        + git.nameRev().add(head).call().get(head))
+                                .withLastCommit(commit().withAuthor(user().withName("Alice")
+                                                .withEmail("alice@example.com")
+                                                .build())
+                                        .withId(commit.getName())
+                                        .build())
+                                .build())
+                        .withProject(project()
+                                .withWebUrl("https://gitlab.org/test.git")
+                                .build())
+                        .build(),
+                true,
+                BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
+                newMergeRequestLabelFilter(null));
+
+        buildTriggered.block(10000);
+        return buildTriggered;
     }
 
     private OneShotEvent doHandle(

@@ -107,9 +107,14 @@ gitlabTargetRepoHttpUrl
 gitlabBefore
 gitlabAfter
 gitlabTriggerPhrase
+gitlabWebhookPayload
 ```
 
- **NOTE:** These variables are not available in Pipeline Multibranch jobs.
+`gitlabWebhookPayload` contains the complete GitLab webhook event as JSON text when the payload is at most 16,384 UTF-16 code units (Java string length). Larger payloads are not truncated: the variable is omitted and a warning is written to the build log, so Pipelines should handle its absence. A Pipeline can parse it to access event data that the plugin does not expose through individual variables. This variable is available only when **Expose raw webhook payload as an environment variable** is enabled in the job’s GitLab trigger settings. The option is off by default.
+
+**NOTE:** These variables are not available in Pipeline Multibranch jobs.
+
+The `gitlabMergeRequestDescription` variable is limited to 1000 characters by default. To change the limit, go to **Manage Jenkins » System » GitLab** and set **Maximum merge request description length**. Set it to `0` to expose the full description without truncation.
 
 ## Global plugin configuration
 ### GitLab-to-Jenkins authentication
@@ -365,7 +370,10 @@ Also make sure you have chosen the appropriate GitLab instance from the 'GitLab 
         }
     }
     ```
-* Or use the `updateGitlabCommitStatus` step to use a custom value for updating the commit status. You could use try/catch blocks or other logic to send fine-grained status of the build to GitLab. Valid statuses are defined by GitLab and documented [here](https://docs.gitlab.com/ee/api/commits.html#set-the-pipeline-status-of-a-commit).
+* Or use the `updateGitlabCommitStatus` step to use a custom value for updating the commit status. You could use try/catch blocks or other logic to send fine-grained status of the build to GitLab. Valid statuses are defined by GitLab and documented [here](https://docs.gitlab.com/api/commits/#set-the-pipeline-status-of-a-commit).
+
+    GitLab installations can differ in which states they accept. If `state: 'skipped'` returns HTTP 400, as reported in [#1411](https://github.com/jenkinsci/gitlab-plugin/issues/1411), omit the status update for that stage or use a status supported by your GitLab version that reflects the outcome.
+
     ```groovy
     node() {
         stage('Checkout') { checkout <your-scm-config> }
@@ -637,6 +645,8 @@ e.g for a merge request with the labels: [`bugfix`, `review needed`], `env.gitla
 - This feature is not available for multibranch pipeline jobs or GitLab push hooks.
 
 ## Compatibility
+
+The plugin requires Jenkins 2.555.3 or later and runs on Java 21 or Java 25.
 
 Version 1.2.1 of the plugin introduces a backwards-incompatible change
 for Pipeline jobs. They will need to be manually reconfigured when you
