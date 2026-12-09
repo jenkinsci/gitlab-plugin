@@ -43,7 +43,7 @@
 
   <properties>
     <revision>1</revision>
-    <changelist>2159.v2c51282a07ac-patched</changelist>
+    <changelist>999999-SNAPSHOT</changelist>
     <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
     <jenkins.baseline>2.555</jenkins.baseline>
     <jenkins.version>${jenkins.baseline}.3</jenkins.version>
