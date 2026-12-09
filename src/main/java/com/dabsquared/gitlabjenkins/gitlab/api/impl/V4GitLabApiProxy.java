@@ -224,7 +224,10 @@ interface V4GitLabApiProxy extends GitLabApiProxy {
     @Produces(MediaType.APPLICATION_JSON)
     @Path("/projects/{projectId}/repository/branches")
     @Override
-    List<Branch> getBranches(@PathParam("projectId") @Encoded String projectId);
+    List<Branch> getBranches(
+            @PathParam("projectId") @Encoded String projectId,
+            @QueryParam("page") int page,
+            @QueryParam("per_page") int perPage);
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
@@ -271,7 +274,10 @@ interface V4GitLabApiProxy extends GitLabApiProxy {
     @Produces(MediaType.APPLICATION_JSON)
     @Path("/projects/{projectId}/labels")
     @Override
-    List<Label> getLabels(@PathParam("projectId") @Encoded String projectId);
+    List<Label> getLabels(
+            @PathParam("projectId") @Encoded String projectId,
+            @QueryParam("page") int page,
+            @QueryParam("per_page") int perPage);
 
     // Null query params are omitted from the request. GitLab versions predating the
     // "source" filter ignore it, so callers must still filter results client-side.
