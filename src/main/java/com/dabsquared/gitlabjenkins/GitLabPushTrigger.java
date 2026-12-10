@@ -657,7 +657,7 @@ public class GitLabPushTrigger extends Trigger<Job<?, ?>> implements MergeReques
     }
 
     @Extension
-    @Symbol("gitlab")
+    @Symbol({"gitlab", "gitlabPush"})
     public static class DescriptorImpl extends TriggerDescriptor {
 
         private final transient SequentialExecutionQueue queue =
