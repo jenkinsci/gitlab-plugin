@@ -169,6 +169,7 @@ class NoteHookTriggerHandlerImplTest {
                     throws InterruptedException, IOException {
                 EnvVars env = build.getEnvironment(listener);
                 assertEquals("bugfix,help needed", env.get("gitlabMergeRequestLabels"));
+                assertEquals("opened", env.get("gitlabMergeRequestState"));
                 assertPair(new Pair(expectedName, env.get("gitlabUserName")));
                 assertPair(new Pair(expectedUsername, env.get("gitlabUserUsername")));
                 assertPair(new Pair(expectedEmail, env.get("gitlabUserEmail")));

@@ -44,14 +44,21 @@ public class ActionResolver {
     private static final Pattern COMMIT_STATUS_PATTERN =
             Pattern.compile("^(refs/[^/]+/)?(commits|builds)/(?<sha1>[0-9a-fA-F]+)(?<statusJson>/status.json)?$");
 
-    public WebHookAction resolve(final String projectName, StaplerRequest2 request) {
+    public WebHookAction resolve(StaplerRequest2 request) {
         Iterator<String> restOfPathParts = Arrays.stream(request.getRestOfPath().split("/"))
                 .filter(s -> !s.isEmpty())
                 .iterator();
+
+        if (!restOfPathParts.hasNext()) {
+            throw HttpResponses.notFound();
+        }
+
+        String projectName = restOfPathParts.next();
         Item project = resolveProject(projectName, restOfPathParts);
         if (project == null) {
             throw HttpResponses.notFound();
         }
+
         StringJoiner restOfPath = new StringJoiner("/");
         while (restOfPathParts.hasNext()) {
             restOfPath.add(restOfPathParts.next());
@@ -64,6 +71,7 @@ public class ActionResolver {
         if (method.equals("POST")) {
             return onPost(project, request);
         } else if (method.equals("GET")) {
+            project.checkPermission(Item.READ);
             if (project instanceof Job<?, ?> job) {
                 return onGet(job, restOfPath, request);
             } else {
