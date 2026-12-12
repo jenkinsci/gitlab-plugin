@@ -19,6 +19,7 @@
      - [Freestyle and Pipeline jobs](#freestyle-and-pipeline-jobs)
      - [Pipeline Multibranch jobs](#pipeline-multibranch-jobs-1)
      - [Multibranch Pipeline jobs with Job DSL](#multibranch-pipeline-jobs-with-job-dsl)
+     - [Pipeline jobs with Job DSL](#pipeline-jobs-with-job-dsl)
    - [Build status configuration](#build-status-configuration)
      - [Freestyle jobs](#freestyle-jobs-1)
      - [Scripted Pipeline jobs](#scripted-pipeline-jobs)
@@ -346,6 +347,28 @@ job('seed-job') {
 }
 ```
 
+#### Pipeline jobs with Job DSL
+
+For Pipeline jobs created with Job DSL, configure the GitLab trigger inside `properties` and `pipelineTriggers`:
+
+```groovy
+pipelineJob('example') {
+    properties {
+        pipelineTriggers {
+            triggers {
+                gitlabPush {
+                    triggerOnPush(true)
+                    triggerOnMergeRequest(true)
+                    ciSkip(true)
+                }
+            }
+        }
+    }
+}
+```
+
+The existing `triggers { gitlab { ... } }` syntax remains available.
+
 ### Build status configuration
 You can optionally have your Jenkins jobs send their build status back to GitLab, where it will be displayed in the commit or merge request UI as appropriate.
 
@@ -513,7 +536,7 @@ This plugin can be used with Matrix/Multi-configuration jobs together with the [
           4. Add GitLab actions as required
 
 ### See also
--   [Violation Comments to GitLab Plugin](https://plugins.jenkins.io/violation-comments-to-gitlab/) for pipeline and job DSL examples.
+-   [Violation Comments to GitLab Plugin](https://plugins.jenkins.io/violation-comments-to-gitlab/) for pipeline and job DSL examples.
 
 ## Advanced features
 ### Branch filtering
