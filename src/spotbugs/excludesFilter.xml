@@ -40,6 +40,16 @@
   </Match>
   <Match>
     <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    <Class name="com.dabsquared.gitlabjenkins.trigger.handler.MergeRequestBuildHandler"/>
+    <Method name="setCommitStatusCancelledIfNecessary"/>
+  </Match>
+  <Match>
+    <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    <Class name="com.dabsquared.gitlabjenkins.trigger.handler.push.OpenMergeRequestPushHookTriggerHandler"/>
+    <Method name="setCommitStatusPendingIfNecessary"/>
+  </Match>
+  <Match>
+    <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
     <Class name="com.dabsquared.gitlabjenkins.GitLabPushTrigger"/>
     <Method name="migrateJobs"/>
   </Match>
