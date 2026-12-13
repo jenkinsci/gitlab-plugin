@@ -2,6 +2,7 @@ package com.dabsquared.gitlabjenkins.trigger.filter;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -42,6 +43,9 @@ class MergeRequestLabelFilterImpl implements MergeRequestLabelFilter {
     }
 
     private Set<String> convert(String commaSeparatedString) {
+        if (commaSeparatedString == null) {
+            return Collections.emptySet();
+        }
         return Arrays.stream(commaSeparatedString.split(","))
                 .filter(s -> !s.isEmpty())
                 .map(String::trim)
