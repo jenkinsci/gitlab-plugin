@@ -29,6 +29,7 @@
 - [Advanced features](#advanced-features)
   - [Branch filtering](#branch-filtering)
   - [Build when tags are pushed](#build-when-tags-are-pushed)
+  - [Trigger builds from GitLab system hooks](#trigger-builds-from-gitlab-system-hooks)
   - [Add a note to merge requests](#add-a-note-to-merge-requests)
   - [Accept merge request after build](#accept-merge-request)
   - [Notify specific project by a specific GitLab connection](#notify-specific-project-by-a-specific-gitlab-connection)
@@ -574,6 +575,17 @@ In order to build when a new tag is pushed:
 2. In the job configuration under 'Source code management':
     1. Select 'Advanced...' and add '`+refs/tags/*:refs/remotes/origin/tags/*`' as the Refspec
     2. You can also use 'Branch Specifier' to specify which tag need to be built (example 'refs/tags/${TAGNAME}')
+
+### Trigger builds from GitLab system hooks
+A GitLab administrator can send events from every project on a GitLab instance to Jenkins with a [system hook](https://docs.gitlab.com/administration/system_hooks/), instead of adding a webhook to each project.
+
+1. In GitLab, go to **Admin area > System hooks** and add a hook.
+2. Use the job's webhook URL as the URL (see [Webhook URL](#webhook-url)) and authenticate the hook the same way as a project webhook (see [GitLab-to-Jenkins authentication](#gitlab-to-jenkins-authentication)): paste the job's secret token in the *Secret token* field, or put a Jenkins user ID and API token in the URL.
+3. Select the events the job should react to: **Push events**, **Tag push events** and **Merge request events**.
+
+The plugin handles the push, tag push and merge request events of a system hook the same way as the matching project webhook events, and ignores the other system hook events.
+The job's trigger settings and [branch filtering](#branch-filtering) still apply, but the plugin does not check which project an event comes from: an event from any project on the GitLab instance can start the job.
+Use a system hook for a job that should react to every project, such as a scanning job, and a project webhook for a job that builds one repository.
 
 ### Add a note to merge requests
 
