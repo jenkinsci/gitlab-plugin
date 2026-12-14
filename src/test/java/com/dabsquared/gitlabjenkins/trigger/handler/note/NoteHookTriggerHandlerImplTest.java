@@ -116,6 +116,41 @@ class NoteHookTriggerHandlerImplTest {
     }
 
     @Test
+    void note_without_merge_request_is_ignored() throws Exception {
+        final OneShotEvent buildTriggered = new OneShotEvent();
+        FreeStyleProject project = jenkins.createFreeStyleProject();
+        project.getBuildersList().add(new TestBuilder() {
+            @Override
+            public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener) {
+                buildTriggered.signal();
+                return true;
+            }
+        });
+        Date currentDate = new Date();
+        project.setQuietPeriod(0);
+        // a comment on a commit or an issue carries no merge request
+        noteHookTriggerHandler.handle(
+                project,
+                noteHook()
+                        .withObjectAttributes(noteObjectAttributes()
+                                .withId(1L)
+                                .withNote("ci-run")
+                                .withAuthorId(1)
+                                .withProjectId(1)
+                                .withCreatedAt(currentDate)
+                                .withUpdatedAt(currentDate)
+                                .withUrl("https://gitlab.org/test/-/commit/abc#note_1")
+                                .build())
+                        .build(),
+                false,
+                BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
+                newMergeRequestLabelFilter(null));
+
+        buildTriggered.block(10000);
+        assertThat(buildTriggered.isSignaled(), is(false));
+    }
+
+    @Test
     void note_build() throws Exception {
         note_build(
                 user().withName("Charlie")
