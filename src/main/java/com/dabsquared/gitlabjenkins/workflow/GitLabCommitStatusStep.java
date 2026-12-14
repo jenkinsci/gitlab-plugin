@@ -4,9 +4,11 @@ import com.dabsquared.gitlabjenkins.connection.GitLabConnectionProperty;
 import com.dabsquared.gitlabjenkins.gitlab.api.model.BuildState;
 import com.dabsquared.gitlabjenkins.util.CommitStatusUpdater;
 import edu.umd.cs.findbugs.annotations.NonNull;
+import hudson.EnvVars;
 import hudson.Extension;
 import hudson.model.Run;
 import hudson.model.TaskListener;
+import java.io.IOException;
 import java.util.*;
 import org.apache.commons.lang3.StringUtils;
 import org.jenkinsci.plugins.workflow.steps.BodyExecution;
@@ -80,11 +82,15 @@ public class GitLabCommitStatusStep extends Step {
     public static class GitLabCommitStatusStepExecution extends StepExecution {
         private static final long serialVersionUID = 1;
 
+        private static final String DEFAULT_NAME = "jenkins";
+
         private final transient Run<?, ?> run;
 
         private final transient GitLabCommitStatusStep step;
 
         private BodyExecution body;
+
+        private String name;
 
         GitLabCommitStatusStepExecution(StepContext context, GitLabCommitStatusStep step) throws Exception {
             super(context);
@@ -94,7 +100,7 @@ public class GitLabCommitStatusStep extends Step {
 
         @Override
         public boolean start() throws Exception {
-            final String name = StringUtils.isEmpty(step.name) ? "jenkins" : step.name;
+            name = resolveName(getContext(), step.name);
             body = getContext()
                     .newBodyInvoker()
                     .withCallback(new BodyExecutionCallback() {
@@ -161,7 +167,6 @@ public class GitLabCommitStatusStep extends Step {
         public void stop(@NonNull Throwable cause) throws Exception {
             // should be no need to do anything special (but verify in JENKINS-26148)
             if (body != null) {
-                String name = StringUtils.isEmpty(step.name) ? "jenkins" : step.name;
                 CommitStatusUpdater.updateCommitStatus(
                         run,
                         null,
@@ -172,6 +177,26 @@ public class GitLabCommitStatusStep extends Step {
                         step.attachStatusToMergeRequestPipeline);
                 body.cancel(cause);
             }
+        }
+
+        /**
+         * Without an explicit name, a block inside a stage reports under the stage name, so the GitLab
+         * status matches the Jenkins stage. Outside a stage it keeps the old default, {@code jenkins}.
+         */
+        static String resolveName(StepContext context, String name) {
+            if (StringUtils.isNotEmpty(name)) {
+                return name;
+            }
+            try {
+                EnvVars env = context.get(EnvVars.class);
+                String stageName = env == null ? null : env.get("STAGE_NAME");
+                if (StringUtils.isNotEmpty(stageName)) {
+                    return stageName;
+                }
+            } catch (IOException | InterruptedException e) {
+                // fall back to the default name
+            }
+            return DEFAULT_NAME;
         }
 
         private TaskListener getTaskListener(StepContext context) {

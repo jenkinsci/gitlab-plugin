@@ -393,6 +393,7 @@ Also make sure you have chosen the appropriate GitLab instance from the 'GitLab 
         }
     }
     ```
+    Without a `name`, a `gitlabCommitStatus` block inside a `stage` reports under the stage name, so the GitLab status matches the Jenkins stage. Outside a stage the name is `jenkins`.
 * Or use the `updateGitlabCommitStatus` step to use a custom value for updating the commit status. You could use try/catch blocks or other logic to send fine-grained status of the build to GitLab. Valid statuses are defined by GitLab and documented [here](https://docs.gitlab.com/api/commits/#set-the-pipeline-status-of-a-commit).
 
     GitLab installations can differ in which states they accept. If `state: 'skipped'` returns HTTP 400, as reported in [#1411](https://github.com/jenkinsci/gitlab-plugin/issues/1411), omit the status update for that stage or use a status supported by your GitLab version that reflects the outcome.
