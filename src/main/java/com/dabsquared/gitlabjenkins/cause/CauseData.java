@@ -63,7 +63,7 @@ public final class CauseData {
     private final String finishedAt;
     private final String buildDuration;
     private final String commentAuthor;
-    private final Integer pipelineId;
+    private final Long pipelineId;
     private final Integer pipelineIid;
     private final String pipelineSource;
     private final String pipelineUrl;
@@ -122,7 +122,7 @@ public final class CauseData {
             String finishedAt,
             String buildDuration,
             String commentAuthor,
-            Integer pipelineId,
+            Long pipelineId,
             Integer pipelineIid,
             String pipelineSource,
             String pipelineUrl,
@@ -462,7 +462,7 @@ public final class CauseData {
     }
 
     @Exported
-    public Integer getPipelineId() {
+    public Long getPipelineId() {
         return pipelineId;
     }
 

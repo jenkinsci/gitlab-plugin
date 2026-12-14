@@ -13,7 +13,7 @@ import org.apache.commons.lang3.builder.ToStringBuilder;
 @GeneratePojoBuilder(intoPackage = "*.builder.generated", withFactoryMethod = "*")
 public class PipelineEventObjectAttributes {
 
-    private Integer id;
+    private Long id;
     private Integer iid;
     private String ref;
     private boolean tag;
@@ -99,11 +99,11 @@ public class PipelineEventObjectAttributes {
         this.duration = duration;
     }
 
-    public Integer getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(Integer id) {
+    public void setId(Long id) {
         this.id = id;
     }
 
