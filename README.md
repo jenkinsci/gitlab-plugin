@@ -600,6 +600,17 @@ For pipeline jobs two advanced configuration options can be provided
 acceptGitLabMR(useMRDescription: true, removeSourceBranch: true)
 ```
 
+If GitLab refuses the merge, for example because the merge request needs a rebase, the step fails.
+Wrap it in `try`/`catch` to handle that case in the Pipeline:
+
+```groovy
+try {
+    acceptGitLabMR()
+} catch (err) {
+    echo "Merge request was not merged: ${err.message}"
+}
+```
+
 ### Notify Specific project by a specific GitLab connection
 You can specify a map of project builds to notify a variety of GitLab repositories which could be located on different servers. This is useful if you want to create a complex CI/CD which involves several Jenkins and GitLab projects, see examples bellow:
 
