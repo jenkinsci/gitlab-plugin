@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.dabsquared.gitlabjenkins.cause.CauseData;
 import com.dabsquared.gitlabjenkins.cause.GitLabWebHookCause;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.PushHookBuilder;
+import com.dabsquared.gitlabjenkins.testhelpers.LoopbackGitRepository;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
@@ -29,13 +30,10 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.TestBuilder;
@@ -51,6 +49,9 @@ class PushHookTriggerHandlerImplTest {
 
     @TempDir
     private File tmp;
+
+    @RegisterExtension
+    final LoopbackGitRepository repository = new LoopbackGitRepository();
 
     private PushHookTriggerHandler pushHookTriggerHandler;
 
@@ -165,17 +166,11 @@ class PushHookTriggerHandlerImplTest {
 
     @Test
     void push_build() throws Exception {
-        Git.init().setDirectory(tmp).call();
-        File.createTempFile("test", null, tmp);
-        Git git = Git.open(tmp);
-        git.add().addFilepattern("test");
-        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
-        ObjectId head = git.getRepository().resolve(Constants.HEAD);
-        String repositoryUrl = tmp.toURI().toString();
+        repository.start(tmp);
 
         final OneShotEvent buildTriggered = new OneShotEvent();
         FreeStyleProject project = jenkins.createFreeStyleProject();
-        project.setScm(new GitSCM(repositoryUrl));
+        project.setScm(new GitSCM(repository.url()));
         final AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
         project.getBuildersList().add(new TestBuilder() {
             @Override
@@ -204,8 +199,8 @@ class PushHookTriggerHandlerImplTest {
                                 .withNamespace("test-namespace")
                                 .withWebUrl("https://gitlab.org/test")
                                 .build())
-                        .withAfter(commit.name())
-                        .withRef("refs/heads/" + git.nameRev().add(head).call().get(head))
+                        .withAfter(repository.commit())
+                        .withRef("refs/heads/" + repository.branch())
                         .build(),
                 true,
                 newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
@@ -218,20 +213,14 @@ class PushHookTriggerHandlerImplTest {
 
     @Test
     void push_build2DifferentBranchesButSameCommit() throws Exception {
-        Git.init().setDirectory(tmp).call();
-        File.createTempFile("test", null, tmp);
-        Git git = Git.open(tmp);
-        git.add().addFilepattern("test");
-        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
-        ObjectId head = git.getRepository().resolve(Constants.HEAD);
-        String repositoryUrl = tmp.toURI().toString();
+        repository.start(tmp);
 
         final AtomicInteger buildCount = new AtomicInteger(0);
 
         final OneShotEvent buildTriggered = new OneShotEvent();
         FreeStyleProject project = jenkins.createFreeStyleProject();
         project.setConcurrentBuild(false);
-        project.setScm(new GitSCM(repositoryUrl));
+        project.setScm(new GitSCM(repository.url()));
         final AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
         project.getBuildersList().add(new TestBuilder() {
             @Override
@@ -261,8 +250,8 @@ class PushHookTriggerHandlerImplTest {
                         .withNamespace("test-namespace")
                         .withWebUrl("https://gitlab.org/test")
                         .build())
-                .withAfter(commit.name())
-                .withRef("refs/heads/" + git.nameRev().add(head).call().get(head));
+                .withAfter(repository.commit())
+                .withRef("refs/heads/" + repository.branch());
         pushHookTriggerHandler.handle(
                 project,
                 pushHookBuilder.build(),
@@ -273,7 +262,7 @@ class PushHookTriggerHandlerImplTest {
                 project,
                 pushHookBuilder
                         .but()
-                        .withRef("refs/heads/" + git.nameRev().add(head).call().get(head) + "-2")
+                        .withRef("refs/heads/" + repository.branch() + "-2")
                         .build(),
                 true,
                 newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),

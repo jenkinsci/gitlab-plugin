@@ -17,6 +17,7 @@ import com.dabsquared.gitlabjenkins.gitlab.hook.model.Action;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.State;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.User;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.MergeRequestObjectAttributesBuilder;
+import com.dabsquared.gitlabjenkins.testhelpers.LoopbackGitRepository;
 import com.dabsquared.gitlabjenkins.trigger.TriggerOpenMergeRequest;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterFactory;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
@@ -32,12 +33,9 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 import jenkins.model.Jenkins;
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.TestBuilder;
@@ -53,6 +51,9 @@ class MergeRequestHookTriggerHandlerImplTest {
 
     @TempDir
     private File tmp;
+
+    @RegisterExtension
+    final LoopbackGitRepository repository = new LoopbackGitRepository();
 
     @BeforeAll
     static void setUp(JenkinsRule rule) {
@@ -484,17 +485,11 @@ class MergeRequestHookTriggerHandlerImplTest {
                 .setTriggerOnClosedMergeRequest(true)
                 .setTriggerOpenMergeRequest(TriggerOpenMergeRequest.source)
                 .build();
-        Git.init().setDirectory(tmp).call();
-        File.createTempFile("test", null, tmp);
-        Git git = Git.open(tmp);
-        git.add().addFilepattern("test");
-        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
-        ObjectId head = git.getRepository().resolve(Constants.HEAD);
-        String repositoryUrl = tmp.toURI().toString();
+        repository.start(tmp);
 
         final OneShotEvent buildTriggered = new OneShotEvent();
         FreeStyleProject project = jenkins.createFreeStyleProject();
-        project.setScm(new GitSCM(repositoryUrl));
+        project.setScm(new GitSCM(repository.url()));
         final AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
         project.getBuildersList().add(new TestBuilder() {
             @Override
@@ -511,11 +506,10 @@ class MergeRequestHookTriggerHandlerImplTest {
                 project,
                 mergeRequestHook()
                         .withObjectAttributes(objectAttributes
-                                .withTargetBranch("refs/heads/"
-                                        + git.nameRev().add(head).call().get(head))
+                                .withTargetBranch("refs/heads/" + repository.branch())
                                 .withLastCommit(commit().withAuthor(
                                                 user().withName("test").build())
-                                        .withId(commit.getName())
+                                        .withId(repository.commit())
                                         .build())
                                 .build())
                         .withProject(project()
@@ -534,11 +528,10 @@ class MergeRequestHookTriggerHandlerImplTest {
                 project,
                 mergeRequestHook()
                         .withObjectAttributes(objectAttributes2
-                                .withTargetBranch("refs/heads/"
-                                        + git.nameRev().add(head).call().get(head))
+                                .withTargetBranch("refs/heads/" + repository.branch())
                                 .withLastCommit(commit().withAuthor(
                                                 user().withName("test").build())
-                                        .withId(commit.getName())
+                                        .withId(repository.commit())
                                         .build())
                                 .build())
                         .withProject(project()
@@ -611,17 +604,11 @@ class MergeRequestHookTriggerHandlerImplTest {
             AtomicReference<EnvVars> environmentHolder,
             User webhookUser)
             throws Exception {
-        Git.init().setDirectory(tmp).call();
-        File.createTempFile("test", null, tmp);
-        Git git = Git.open(tmp);
-        git.add().addFilepattern("test");
-        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
-        ObjectId head = git.getRepository().resolve(Constants.HEAD);
-        String repositoryUrl = tmp.toURI().toString();
+        repository.start(tmp);
 
         final OneShotEvent buildTriggered = new OneShotEvent();
         FreeStyleProject project = jenkins.createFreeStyleProject();
-        project.setScm(new GitSCM(repositoryUrl));
+        project.setScm(new GitSCM(repository.url()));
         project.getBuildersList().add(new TestBuilder() {
             @Override
             public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener)
@@ -638,12 +625,11 @@ class MergeRequestHookTriggerHandlerImplTest {
                 mergeRequestHook()
                         .withUser(webhookUser)
                         .withObjectAttributes(objectAttributes
-                                .withTargetBranch("refs/heads/"
-                                        + git.nameRev().add(head).call().get(head))
+                                .withTargetBranch("refs/heads/" + repository.branch())
                                 .withLastCommit(commit().withAuthor(user().withName("Alice")
                                                 .withEmail("alice@example.com")
                                                 .build())
-                                        .withId(commit.getName())
+                                        .withId(repository.commit())
                                         .build())
                                 .build())
                         .withProject(project()
@@ -697,17 +683,11 @@ class MergeRequestHookTriggerHandlerImplTest {
             MergeRequestObjectAttributesBuilder objectAttributes,
             AtomicReference<FreeStyleBuild> buildHolder)
             throws Exception {
-        Git.init().setDirectory(tmp).call();
-        File.createTempFile("test", null, tmp);
-        Git git = Git.open(tmp);
-        git.add().addFilepattern("test");
-        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
-        ObjectId head = git.getRepository().resolve(Constants.HEAD);
-        String repositoryUrl = tmp.toURI().toString();
+        repository.start(tmp);
 
         final OneShotEvent buildTriggered = new OneShotEvent();
         FreeStyleProject project = jenkins.createFreeStyleProject();
-        project.setScm(new GitSCM(repositoryUrl));
+        project.setScm(new GitSCM(repository.url()));
         project.getBuildersList().add(new TestBuilder() {
             @Override
             public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener) {
@@ -721,11 +701,10 @@ class MergeRequestHookTriggerHandlerImplTest {
                 project,
                 mergeRequestHook()
                         .withObjectAttributes(objectAttributes
-                                .withTargetBranch("refs/heads/"
-                                        + git.nameRev().add(head).call().get(head))
+                                .withTargetBranch("refs/heads/" + repository.branch())
                                 .withLastCommit(commit().withAuthor(
                                                 user().withName("test").build())
-                                        .withId(commit.getName())
+                                        .withId(repository.commit())
                                         .build())
                                 .build())
                         .withProject(project()
