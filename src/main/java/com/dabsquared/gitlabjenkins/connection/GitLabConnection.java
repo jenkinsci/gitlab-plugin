@@ -111,8 +111,8 @@ public class GitLabConnection extends AbstractDescribableImpl<GitLabConnection> 
         this.clientBuilder = clientBuilder;
         this.ignoreCertificateErrors = ignoreCertificateErrors;
         // Configuration as Code can leave the timeouts out, so use the same defaults as the configuration form.
-        this.connectionTimeout = connectionTimeout == null ? DEFAULT_TIMEOUT : connectionTimeout;
-        this.readTimeout = readTimeout == null ? DEFAULT_TIMEOUT : readTimeout;
+        this.connectionTimeout = connectionTimeout == null ? Integer.valueOf(DEFAULT_TIMEOUT) : connectionTimeout;
+        this.readTimeout = readTimeout == null ? Integer.valueOf(DEFAULT_TIMEOUT) : readTimeout;
         clientCache = new HashMap<>();
     }
 
