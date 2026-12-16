@@ -142,7 +142,7 @@ final class ResteasyGitLabClient implements GitLabClient {
             String context,
             String targetUrl,
             String description,
-            Integer pipelineId) {
+            Long pipelineId) {
         api.changeBuildStatus(projectId, sha, state, ref, context, targetUrl, description, pipelineId);
     }
 
@@ -155,7 +155,7 @@ final class ResteasyGitLabClient implements GitLabClient {
             String context,
             String targetUrl,
             String description,
-            Integer pipelineId) {
+            Long pipelineId) {
         api.changeBuildStatus(projectId, sha, state, ref, context, targetUrl, description, pipelineId);
     }
 

@@ -41,7 +41,7 @@ interface GitLabApiProxy {
             String context,
             String targetUrl,
             String description,
-            Integer pipelineId);
+            Long pipelineId);
 
     void changeBuildStatus(
             Integer projectId,
@@ -51,7 +51,7 @@ interface GitLabApiProxy {
             String context,
             String targetUrl,
             String description,
-            Integer pipelineId);
+            Long pipelineId);
 
     void getCommit(String projectId, String sha);
 
