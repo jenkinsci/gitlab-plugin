@@ -108,6 +108,40 @@ class GitLabCommitStatusStepUnstableTest {
     }
 
     @Test
+    void unstableParallelBlockDoesNotFailAnOverlappingCleanSibling() throws Exception {
+        // Both blocks are open when the tests block becomes unstable, and the clean deploy block ends first.
+        // failFast only stops a branch from waiting forever if the other one throws before setting its flag.
+        WorkflowRun run = runPipeline("def deployStarted = false\n"
+                + "def testsUnstable = false\n"
+                + "def deployDone = false\n"
+                + "parallel tests: {\n"
+                + block(
+                        "tests",
+                        "waitUntil { deployStarted }; unstable 'some tests failed'; testsUnstable = true;"
+                                + " waitUntil { deployDone }")
+                + "}, deploy: {\n"
+                + block("deploy", "deployStarted = true; waitUntil { testsUnstable }; echo 'ok'")
+                + "deployDone = true\n"
+                + "}, failFast: true\n");
+
+        jenkins.assertBuildStatus(Result.UNSTABLE, run);
+        mockServerClient.verify(status("tests", "failed"), VerificationTimes.once());
+        mockServerClient.verify(status("tests", "success"), VerificationTimes.never());
+        mockServerClient.verify(status("deploy", "success"), VerificationTimes.once());
+        mockServerClient.verify(status("deploy", "failed"), VerificationTimes.never());
+    }
+
+    @Test
+    void unstableParallelBranchInsideTheBlockReportsFailed() throws Exception {
+        WorkflowRun run = runPipeline(
+                block("tests", "parallel lint: { echo 'ok' }, unit: { unstable 'some tests failed' }; echo 'joined'"));
+
+        jenkins.assertBuildStatus(Result.UNSTABLE, run);
+        mockServerClient.verify(status("tests", "failed"), VerificationTimes.once());
+        mockServerClient.verify(status("tests", "success"), VerificationTimes.never());
+    }
+
+    @Test
     void cleanBlockReportsSuccess() throws Exception {
         WorkflowRun run = runPipeline(block("build", "echo 'ok'"));
 
