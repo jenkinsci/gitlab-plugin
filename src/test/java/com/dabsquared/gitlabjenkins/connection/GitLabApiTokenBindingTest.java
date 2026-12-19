@@ -46,8 +46,7 @@ class GitLabApiTokenBindingTest {
     void withCredentials_success() throws Exception {
         WorkflowJob project = jenkins.createProject(WorkflowJob.class);
         String pipelineText = IOUtils.toString(
-                getClass().getResourceAsStream("pipeline/withCredentials-pipeline.groovy"),
-                StandardCharsets.UTF_8);
+                getClass().getResourceAsStream("pipeline/withCredentials-pipeline.groovy"), StandardCharsets.UTF_8);
         project.setDefinition(new CpsFlowDefinition(pipelineText, false));
         Run<?, ?> build = jenkins.buildAndAssertSuccess(project);
 
@@ -59,8 +58,7 @@ class GitLabApiTokenBindingTest {
     void declarativeCredentials_success() throws Exception {
         WorkflowJob project = jenkins.createProject(WorkflowJob.class);
         String pipelineText = IOUtils.toString(
-                getClass().getResourceAsStream("pipeline/credentials-pipeline.groovy"),
-                StandardCharsets.UTF_8);
+                getClass().getResourceAsStream("pipeline/credentials-pipeline.groovy"), StandardCharsets.UTF_8);
         project.setDefinition(new CpsFlowDefinition(pipelineText, false));
         Run<?, ?> build = jenkins.buildAndAssertSuccess(project);
 
