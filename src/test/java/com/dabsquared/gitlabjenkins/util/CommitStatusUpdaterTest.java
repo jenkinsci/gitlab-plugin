@@ -15,6 +15,7 @@ import com.dabsquared.gitlabjenkins.gitlab.api.GitLabClient;
 import com.dabsquared.gitlabjenkins.gitlab.api.model.BuildState;
 import com.dabsquared.gitlabjenkins.gitlab.api.model.Pipeline;
 import com.dabsquared.gitlabjenkins.workflow.GitLabBranchBuild;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import hudson.EnvVars;
 import hudson.Functions;
 import hudson.Util;
@@ -308,7 +309,7 @@ class CommitStatusUpdaterTest {
 
         CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE);
 
-        verifyStatus(BuildState.success, null, 42);
+        verifyStatus(BuildState.success, null, 42L);
     }
 
     @Test
@@ -322,7 +323,7 @@ class CommitStatusUpdaterTest {
         CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE);
 
         verifyStatus(BuildState.pending, "feature", null);
-        verifyStatus(BuildState.success, null, 42);
+        verifyStatus(BuildState.success, null, 42L);
     }
 
     @Test
@@ -332,7 +333,7 @@ class CommitStatusUpdaterTest {
 
         CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, true);
 
-        verifyStatus(BuildState.success, null, 42);
+        verifyStatus(BuildState.success, null, 42L);
     }
 
     @Test
@@ -369,7 +370,21 @@ class CommitStatusUpdaterTest {
 
         CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, true);
 
-        verifyStatus(BuildState.success, null, 42);
+        verifyStatus(BuildState.success, null, 42L);
+    }
+
+    @Test
+    void largeMergeRequestPipelineIdIsPreserved() throws Exception {
+        long pipelineId = 3_206_391_785L;
+        Pipeline pipeline = new ObjectMapper()
+                .readValue(
+                        "{\"id\":3206391785,\"source\":\"merge_request_event\",\"sha\":\"" + REVISION + "\"}",
+                        Pipeline.class);
+        whenPipelinesLookedUp().thenReturn(List.of(pipeline));
+
+        CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, true);
+
+        verifyStatus(BuildState.success, null, pipelineId);
     }
 
     @Test
@@ -385,7 +400,7 @@ class CommitStatusUpdaterTest {
         return when(client.getPipelines(Integer.toString(PROJECT_ID), REVISION, MR_SOURCE));
     }
 
-    private void verifyStatus(BuildState state, String ref, Integer pipelineId) {
+    private void verifyStatus(BuildState state, String ref, Long pipelineId) {
         verify(client)
                 .changeBuildStatus(
                         Integer.toString(PROJECT_ID),
@@ -398,7 +413,7 @@ class CommitStatusUpdaterTest {
                         pipelineId);
     }
 
-    private static Pipeline pipeline(int id, String source, String sha) {
+    private static Pipeline pipeline(long id, String source, String sha) {
         Pipeline pipeline = new Pipeline();
         pipeline.setId(id);
         pipeline.setSource(source);
