@@ -53,4 +53,15 @@ class GitLabApiTokenBindingTest {
         jenkins.assertLogContains("Token1 is ecret", build);
         jenkins.assertLogContains("Token2 is ecret", build);
     }
+
+    @Test
+    void declarativeCredentials_success() throws Exception {
+        WorkflowJob project = jenkins.createProject(WorkflowJob.class);
+        String pipelineText = IOUtils.toString(
+                getClass().getResourceAsStream("pipeline/credentials-pipeline.groovy"), StandardCharsets.UTF_8);
+        project.setDefinition(new CpsFlowDefinition(pipelineText, false));
+        Run<?, ?> build = jenkins.buildAndAssertSuccess(project);
+
+        jenkins.assertLogContains("Token is ecret", build);
+    }
 }
