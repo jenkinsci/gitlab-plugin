@@ -8,7 +8,12 @@ pipeline {
     stages {
         stage('Check token') {
             steps {
-                echo "Token is ${env.API_TOKEN.substring(1)}"
+                script {
+                    if (env.API_TOKEN != 'secret') {
+                        error 'Token does not match'
+                    }
+                    echo 'Token matches'
+                }
             }
         }
     }
