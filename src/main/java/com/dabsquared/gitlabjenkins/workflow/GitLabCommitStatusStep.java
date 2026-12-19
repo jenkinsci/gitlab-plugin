@@ -6,11 +6,16 @@ import com.dabsquared.gitlabjenkins.util.CommitStatusUpdater;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.EnvVars;
 import hudson.Extension;
+import hudson.model.Result;
 import hudson.model.Run;
 import hudson.model.TaskListener;
 import java.io.IOException;
 import java.util.*;
 import org.apache.commons.lang3.StringUtils;
+import org.jenkinsci.plugins.workflow.actions.WarningAction;
+import org.jenkinsci.plugins.workflow.graph.BlockEndNode;
+import org.jenkinsci.plugins.workflow.graph.FlowNode;
+import org.jenkinsci.plugins.workflow.graphanalysis.DepthFirstScanner;
 import org.jenkinsci.plugins.workflow.steps.BodyExecution;
 import org.jenkinsci.plugins.workflow.steps.BodyExecutionCallback;
 import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException;
@@ -126,7 +131,7 @@ public class GitLabCommitStatusStep extends Step {
                                 CommitStatusUpdater.updateCommitStatus(
                                         run,
                                         getTaskListener(context),
-                                        BuildState.success,
+                                        markedUnstable(context) ? BuildState.failed : BuildState.success,
                                         name,
                                         step.builds,
                                         step.connection,
@@ -197,6 +202,34 @@ public class GitLabCommitStatusStep extends Step {
                 // fall back to the default name
             }
             return DEFAULT_NAME;
+        }
+
+        /**
+         * Whether a step inside this block marked it unstable, for example {@code junit} with failed tests or
+         * {@code unstable}. Such steps record a {@link WarningAction} on their own flow node, so a stage that was
+         * already unstable before this block, or a parallel branch outside it, does not count.
+         */
+        private static boolean markedUnstable(StepContext context) {
+            try {
+                FlowNode current = context.get(FlowNode.class);
+                if (current == null) {
+                    return false;
+                }
+                // When the body finishes, the context points at the end of the body block,
+                // so walking back from there to its start visits only the nodes inside the block.
+                FlowNode start = current instanceof BlockEndNode<?> end ? end.getStartNode() : current;
+                Collection<FlowNode> heads =
+                        current == start ? start.getExecution().getCurrentHeads() : List.of(current);
+                FlowNode warned = new DepthFirstScanner().findFirstMatch(heads, List.of(start), node -> {
+                    WarningAction warning = node.getPersistentAction(WarningAction.class);
+                    return warning != null
+                            && warning.getResult().isWorseOrEqualTo(Result.UNSTABLE)
+                            && node.getEnclosingBlocks().contains(start);
+                });
+                return warned != null;
+            } catch (IOException | InterruptedException e) {
+                return false;
+            }
         }
 
         private TaskListener getTaskListener(StepContext context) {
