@@ -135,11 +135,15 @@ public class CommitStatusUpdater {
                         // pipeline_id, ref becomes redundant (and actively wrong, since the
                         // build's branch name never matches a merge request pipeline's own
                         // ref) - omit it so GitLab derives ref from the pipeline instead.
-                        // An explicit list can target different projects and branches.
-                        // The triggering job branch is not a reliable ref for those targets.
-                        String ref = pipelineId == null && !multipleExplicitBuilds
-                                ? getBuildBranchOrTag(build, environment)
-                                : null;
+                        // Use the target's ref when supplied. A pipeline ID takes precedence.
+                        String ref = null;
+                        if (pipelineId == null) {
+                            if (StringUtils.isNotBlank(gitLabBranchBuild.getRef())) {
+                                ref = gitLabBranchBuild.getRef();
+                            } else if (!multipleExplicitBuilds) {
+                                ref = getBuildBranchOrTag(build, environment);
+                            }
+                        }
                         current_client.changeBuildStatus(
                                 gitLabBranchBuild.getProjectId(),
                                 gitLabBranchBuild.getRevisionHash(),

@@ -252,6 +252,31 @@ class CommitStatusUpdaterTest {
     }
 
     @Test
+    void multipleExplicitBuildsUseTheirOwnRefs() {
+        GitLabBranchBuild first = new GitLabBranchBuild("testing/first", REVISION);
+        first.setRef("feature-first");
+
+        GitLabBranchBuild second = new GitLabBranchBuild("testing/second", "2222222");
+        second.setRef("feature-second");
+
+        List<GitLabBranchBuild> builds = List.of(first, second);
+        CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, builds, null);
+
+        for (GitLabBranchBuild target : builds) {
+            verify(client)
+                    .changeBuildStatus(
+                            target.getProjectId(),
+                            target.getRevisionHash(),
+                            BuildState.success,
+                            target.getRef(),
+                            STAGE,
+                            DisplayURLProvider.get().getRunURL(build),
+                            BuildState.success.name(),
+                            null);
+        }
+    }
+
+    @Test
     void buildStateUpdateTestSpecificConnectionSpecificBuild() {
         ArrayList builds = new ArrayList();
         builds.add(new GitLabBranchBuild(Integer.toString(PROJECT_ID), REVISION));

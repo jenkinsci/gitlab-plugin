@@ -14,6 +14,10 @@ f.entry(title:"GitLab Commit sha1", field:"revisionHash") {
   f.textbox()
 }
 
+f.entry(title:"GitLab Branch or Tag", field:"ref") {
+  f.textbox()
+}
+
 f.entry() {
   f.property(field: "connection")
 }
