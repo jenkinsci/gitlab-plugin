@@ -24,6 +24,7 @@ import hudson.model.ItemGroup;
 import hudson.security.ACL;
 import jakarta.annotation.Priority;
 import jakarta.ws.rs.Priorities;
+import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.ClientRequestContext;
 import jakarta.ws.rs.client.ClientRequestFilter;
 import jakarta.ws.rs.client.ClientResponseContext;
@@ -151,7 +152,7 @@ public class ResteasyGitLabClientBuilder extends GitLabClientBuilder {
             }
         }
 
-        ResteasyWebTarget target = (ResteasyWebTarget) builder.connectionPoolSize(60)
+        Client client = builder.connectionPoolSize(60)
                 .maxPooledPerRoute(30)
                 .connectTimeout(connectionTimeout, TimeUnit.SECONDS)
                 .readTimeout(readTimeout, TimeUnit.SECONDS)
@@ -161,17 +162,26 @@ public class ResteasyGitLabClientBuilder extends GitLabClientBuilder {
                 .register(new LoggingFilter())
                 .register(new RemoveAcceptEncodingFilter())
                 .register(new JaxrsFormProvider())
-                .build()
-                .target(url);
-        // ProxyBuilderImpl must be accessible by context class loader
-        ClassLoader ctx = Thread.currentThread().getContextClassLoader();
-        Thread.currentThread().setContextClassLoader(this.getClass().getClassLoader());
-        GitLabApiProxy apiProxy = target.proxyBuilder(apiProxyClass)
-                .classloader(apiProxyClass.getClassLoader())
                 .build();
-        Thread.currentThread().setContextClassLoader(ctx);
+        try {
+            ResteasyWebTarget target = (ResteasyWebTarget) client.target(url);
+            // ProxyBuilderImpl must be accessible by context class loader
+            ClassLoader ctx = Thread.currentThread().getContextClassLoader();
+            Thread.currentThread().setContextClassLoader(this.getClass().getClassLoader());
+            GitLabApiProxy apiProxy;
+            try {
+                apiProxy = target.proxyBuilder(apiProxyClass)
+                        .classloader(apiProxyClass.getClassLoader())
+                        .build();
+            } finally {
+                Thread.currentThread().setContextClassLoader(ctx);
+            }
 
-        return new ResteasyGitLabClient(url, apiProxy, mergeRequestIdProvider);
+            return new ResteasyGitLabClient(url, apiProxy, mergeRequestIdProvider, client);
+        } catch (RuntimeException e) {
+            client.close();
+            throw e;
+        }
     }
 
     private String getHost(String url) {
