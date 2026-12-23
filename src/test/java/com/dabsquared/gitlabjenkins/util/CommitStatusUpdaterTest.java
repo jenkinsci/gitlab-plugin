@@ -277,6 +277,18 @@ class CommitStatusUpdaterTest {
     }
 
     @Test
+    void explicitRefTakesPrecedenceOverMergeRequestPipelineAttachment() {
+        GitLabBranchBuild target = new GitLabBranchBuild(Integer.toString(PROJECT_ID), REVISION);
+        target.setRef("feature-second");
+        when(gitLabConnectionConfig.isAttachStatusToMergeRequestPipeline()).thenReturn(true);
+
+        CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, List.of(target), null);
+
+        verify(client, never()).getPipelines(any(), any(), any());
+        verifyStatus(BuildState.success, "feature-second", null);
+    }
+
+    @Test
     void buildStateUpdateTestSpecificConnectionSpecificBuild() {
         ArrayList builds = new ArrayList();
         builds.add(new GitLabBranchBuild(Integer.toString(PROJECT_ID), REVISION));

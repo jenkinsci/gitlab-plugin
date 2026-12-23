@@ -14,7 +14,7 @@ f.entry(title:"GitLab Commit sha1", field:"revisionHash") {
   f.textbox()
 }
 
-f.entry(title:"GitLab Branch or Tag", field:"ref") {
+f.entry(title:"GitLab Branch or Tag", field:"ref", description:"When set, this ref takes precedence over automatic merge request pipeline attachment.") {
   f.textbox()
 }
 

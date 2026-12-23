@@ -119,7 +119,9 @@ public class CommitStatusUpdater {
                                 Level.INFO,
                                 "Updating build '%s' to '%s'".formatted(gitLabBranchBuild.getProjectId(), state));
                         Integer pipelineId = null;
-                        if (shouldAttachStatusToMergeRequestPipeline(attachStatusToMergeRequestPipeline)) {
+                        // An explicit ref identifies the target more precisely than a SHA-only MR lookup.
+                        if (StringUtils.isBlank(gitLabBranchBuild.getRef())
+                                && shouldAttachStatusToMergeRequestPipeline(attachStatusToMergeRequestPipeline)) {
                             pipelineId = resolveMergeRequestPipelineId(
                                     current_client,
                                     gitLabBranchBuild.getProjectId(),
