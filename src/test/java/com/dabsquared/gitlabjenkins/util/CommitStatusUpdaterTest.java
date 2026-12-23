@@ -231,6 +231,27 @@ class CommitStatusUpdaterTest {
     }
 
     @Test
+    void multipleExplicitBuildsDoNotUseTriggeringProjectBranch() {
+        List<GitLabBranchBuild> builds = List.of(
+                new GitLabBranchBuild("testing/first", REVISION), new GitLabBranchBuild("testing/second", "2222222"));
+
+        CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, builds, null);
+
+        for (GitLabBranchBuild target : builds) {
+            verify(client)
+                    .changeBuildStatus(
+                            target.getProjectId(),
+                            target.getRevisionHash(),
+                            BuildState.success,
+                            null,
+                            STAGE,
+                            DisplayURLProvider.get().getRunURL(build),
+                            BuildState.success.name(),
+                            null);
+        }
+    }
+
+    @Test
     void buildStateUpdateTestSpecificConnectionSpecificBuild() {
         ArrayList builds = new ArrayList();
         builds.add(new GitLabBranchBuild(Integer.toString(PROJECT_ID), REVISION));
