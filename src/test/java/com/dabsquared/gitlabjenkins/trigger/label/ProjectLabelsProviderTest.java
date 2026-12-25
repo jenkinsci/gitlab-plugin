@@ -62,8 +62,8 @@ class ProjectLabelsProviderTest {
 
         try (MockedStatic<ProjectIdUtil> projectIdUtil = Mockito.mockStatic(ProjectIdUtil.class)) {
             projectIdUtil
-                    .when(() -> ProjectIdUtil.retrieveProjectId(
-                            client, "https://gitlab.example.com/group/error-repo.git"))
+                    .when(() ->
+                            ProjectIdUtil.retrieveProjectId(client, "https://gitlab.example.com/group/error-repo.git"))
                     .thenThrow(new ProjectIdUtil.ProjectIdResolutionException("Failed to resolve project ID"));
 
             FormValidation result = ProjectLabelsProvider.instance().doCheckLabels(project, "bug");
