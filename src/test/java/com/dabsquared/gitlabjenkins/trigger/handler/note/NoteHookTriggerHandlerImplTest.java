@@ -256,4 +256,58 @@ class NoteHookTriggerHandlerImplTest {
         buildTriggered.block(10000);
         assertThat(buildTriggered.isSignaled(), is(true));
     }
+
+    @Test
+    void note_ignores_webhook_without_merge_request() throws Exception {
+        final OneShotEvent buildTriggered = new OneShotEvent();
+        FreeStyleProject project = jenkins.createFreeStyleProject();
+        project.getBuildersList().add(new TestBuilder() {
+            @Override
+            public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener) {
+                buildTriggered.signal();
+                return true;
+            }
+        });
+        Date currentDate = new Date();
+        project.setQuietPeriod(0);
+
+        noteHookTriggerHandler.handle(
+                project,
+                noteHook()
+                        .withObjectAttributes(noteObjectAttributes()
+                                .withId(7L)
+                                .withNote("ci-run")
+                                .withAuthorId(1)
+                                .withProjectId(1)
+                                .withCreatedAt(currentDate)
+                                .withUpdatedAt(currentDate)
+                                .withUrl("https://gitlab.org/test/-/issues/1#note_7")
+                                .build())
+                        .withMergeRequest(null)
+                        .build(),
+                true,
+                BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
+                newMergeRequestLabelFilter(null));
+
+        noteHookTriggerHandler.handle(
+                project,
+                noteHook()
+                        .withObjectAttributes(
+                                noteObjectAttributes().withId(8L).withNote(null).build())
+                        .withMergeRequest(mergeRequestObjectAttributes().build())
+                        .build(),
+                true,
+                BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
+                newMergeRequestLabelFilter(null));
+
+        noteHookTriggerHandler.handle(
+                project,
+                null,
+                true,
+                BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
+                newMergeRequestLabelFilter(null));
+
+        buildTriggered.block(2000);
+        assertThat(buildTriggered.isSignaled(), is(false));
+    }
 }

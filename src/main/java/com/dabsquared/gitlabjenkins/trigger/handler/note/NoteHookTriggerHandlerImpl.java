@@ -14,6 +14,7 @@ import com.dabsquared.gitlabjenkins.trigger.handler.AbstractWebHookTriggerHandle
 import hudson.model.Job;
 import hudson.plugins.git.GitSCM;
 import hudson.plugins.git.RevisionParameterAction;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -38,6 +39,10 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
             boolean ciSkip,
             BranchFilter branchFilter,
             MergeRequestLabelFilter mergeRequestLabelFilter) {
+        if (hook == null || hook.getMergeRequest() == null || hook.getObjectAttributes() == null) {
+            LOGGER.log(Level.FINE, "Ignoring note webhook without merge request payload.");
+            return;
+        }
         if (isValidTriggerPhrase(hook.getObjectAttributes().getNote())) {
             super.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
         }
@@ -142,7 +147,7 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
     }
 
     private boolean isValidTriggerPhrase(String note) {
-        if (StringUtils.isEmpty(this.noteRegex)) {
+        if (StringUtils.isEmpty(this.noteRegex) || note == null) {
             return false;
         }
         final Pattern pattern = Pattern.compile(this.noteRegex);

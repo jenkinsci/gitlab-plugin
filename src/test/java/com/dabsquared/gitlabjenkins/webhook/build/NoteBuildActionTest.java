@@ -1,6 +1,7 @@
 package com.dabsquared.gitlabjenkins.webhook.build;
 
 import static com.dabsquared.gitlabjenkins.cause.CauseDataBuilder.causeData;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -133,6 +134,42 @@ class NoteBuildActionTest {
                 () -> new NoteBuildAction(testProject, getJson("NoteEvent_alreadyBuiltMR.json"), null)
                         .execute(response));
         verify(trigger).onPost(any(NoteHook.class));
+    }
+
+    @Test
+    void build_issueCommentWithoutMergeRequest() throws Exception {
+        FreeStyleProject testProject = jenkins.createFreeStyleProject();
+        GitLabPushTrigger realTrigger = new GitLabPushTrigger();
+        realTrigger.setTriggerOnNoteRequest(true);
+        realTrigger.setNoteRegex(".*");
+        testProject.addTrigger(realTrigger);
+
+        String issueNoteJson = """
+                {
+                  "object_kind": "note",
+                  "user": {
+                    "name": "Administrator",
+                    "username": "root"
+                  },
+                  "project_id": 5,
+                  "object_attributes": {
+                    "id": 1245,
+                    "note": "Issue comment text",
+                    "noteable_type": "Issue"
+                  },
+                  "issue": {
+                    "id": 10,
+                    "iid": 2,
+                    "title": "Sample issue"
+                  }
+                }
+                """;
+
+        assertThrows(
+                HttpResponses.HttpResponseException.class,
+                () -> new NoteBuildAction(testProject, issueNoteJson, null).execute(response));
+        jenkins.waitUntilNoActivity();
+        assertNull(testProject.getLastBuild());
     }
 
     private String getJson(String name) throws Exception {
