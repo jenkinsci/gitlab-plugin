@@ -2,17 +2,22 @@ package com.dabsquared.gitlabjenkins.connection;
 
 import com.cloudbees.plugins.credentials.CredentialsNameProvider;
 import com.cloudbees.plugins.credentials.NameWith;
-import com.cloudbees.plugins.credentials.common.StandardCredentials;
 import hudson.Util;
 import hudson.util.Secret;
+import org.jenkinsci.plugins.plaincredentials.StringCredentials;
 
 /**
  * @author Robin Müller
  */
 @NameWith(GitLabApiToken.NameProvider.class)
-public interface GitLabApiToken extends StandardCredentials {
+public interface GitLabApiToken extends StringCredentials {
 
     Secret getApiToken();
+
+    @Override
+    default Secret getSecret() {
+        return getApiToken();
+    }
 
     class NameProvider extends CredentialsNameProvider<GitLabApiToken> {
         @Override
