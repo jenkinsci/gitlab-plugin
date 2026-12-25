@@ -17,6 +17,7 @@ public class GitLabBranchBuild extends AbstractDescribableImpl<GitLabBranchBuild
     private String name;
     private String projectId;
     private String revisionHash;
+    private String ref;
     private GitLabConnectionProperty connection;
 
     @DataBoundConstructor
@@ -45,6 +46,11 @@ public class GitLabBranchBuild extends AbstractDescribableImpl<GitLabBranchBuild
     }
 
     @DataBoundSetter
+    public void setRef(String ref) {
+        this.ref = StringUtils.isBlank(ref) ? null : ref;
+    }
+
+    @DataBoundSetter
     public void setConnection(GitLabConnectionProperty connection) {
         this.connection = connection;
     }
@@ -63,6 +69,10 @@ public class GitLabBranchBuild extends AbstractDescribableImpl<GitLabBranchBuild
 
     public String getRevisionHash() {
         return revisionHash;
+    }
+
+    public String getRef() {
+        return ref;
     }
 
     public GitLabConnectionProperty getConnection() {
