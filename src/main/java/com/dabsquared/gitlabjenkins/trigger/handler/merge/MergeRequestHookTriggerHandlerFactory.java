@@ -44,8 +44,10 @@ public final class MergeRequestHookTriggerHandlerFactory {
                 .acceptIf(triggerOnClosedMergeRequest, null, of(Action.close))
                 .acceptIf(triggerOnClosedMergeRequest, of(State.closed), null);
 
-        Set<String> labelsThatForcesBuildIfAddedSet =
-                Stream.of(split(trimToEmpty(labelsThatForcesBuildIfAdded), ",")).collect(toSet());
+        Set<String> labelsThatForcesBuildIfAddedSet = Stream.of(split(trimToEmpty(labelsThatForcesBuildIfAdded), ","))
+                .map(String::trim)
+                .filter(label -> !label.isEmpty())
+                .collect(toSet());
         return new MergeRequestHookTriggerHandlerImpl(
                 chain,
                 triggerOnlyWithNewCommitsPushed,
