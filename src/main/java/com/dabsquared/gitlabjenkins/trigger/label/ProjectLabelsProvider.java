@@ -2,7 +2,6 @@ package com.dabsquared.gitlabjenkins.trigger.label;
 
 import com.dabsquared.gitlabjenkins.Messages;
 import com.dabsquared.gitlabjenkins.connection.GitLabConnectionProperty;
-import com.dabsquared.gitlabjenkins.service.GitLabProjectBranchesService;
 import com.dabsquared.gitlabjenkins.service.GitLabProjectLabelsService;
 import hudson.model.AutoCompletionCandidates;
 import hudson.model.Item;
@@ -43,6 +42,9 @@ public final class ProjectLabelsProvider {
 
     private List<String> getProjectLabels(Job<?, ?> project) {
         final URIish sourceRepository = getSourceRepoURLDefault(project);
+        if (sourceRepository == null) {
+            return Collections.emptyList();
+        }
         GitLabConnectionProperty connectionProperty = project.getProperty(GitLabConnectionProperty.class);
         if (connectionProperty != null && connectionProperty.getClient() != null) {
             return GitLabProjectLabelsService.instance()
@@ -72,16 +74,18 @@ public final class ProjectLabelsProvider {
     }
 
     public FormValidation doCheckLabels(@AncestorInPath final Job<?, ?> project, @QueryParameter final String value) {
-        if (!project.hasPermission(Item.CONFIGURE) || containsNoLabel(value)) {
+        if (project == null || !project.hasPermission(Item.CONFIGURE) || containsNoLabel(value)) {
             return FormValidation.ok();
         }
 
         try {
             return checkMatchingLabels(value, getProjectLabels(project));
-        } catch (GitLabProjectBranchesService.BranchLoadingException e) {
+        } catch (GitLabProjectLabelsService.LabelLoadingException e) {
             return FormValidation.warning(
                     project.hasPermission(Jenkins.ADMINISTER) ? e : null,
-                    Messages.GitLabPushTrigger_CannotCheckBranches());
+                    Messages.GitLabPushTrigger_CannotCheckLabels());
+        } catch (IllegalStateException e) {
+            return FormValidation.warning(e.getMessage());
         }
     }
 
