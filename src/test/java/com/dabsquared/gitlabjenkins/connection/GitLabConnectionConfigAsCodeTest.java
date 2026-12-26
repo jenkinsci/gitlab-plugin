@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import com.cloudbees.plugins.credentials.domains.Domain;
 import com.cloudbees.plugins.credentials.domains.DomainCredentials;
+import com.dabsquared.gitlabjenkins.gitlab.api.GitLabClientBuilder;
 import io.jenkins.plugins.casc.ConfigurationContext;
 import io.jenkins.plugins.casc.Configurator;
 import io.jenkins.plugins.casc.ConfiguratorRegistry;
@@ -13,6 +14,7 @@ import io.jenkins.plugins.casc.misc.JenkinsConfiguredWithCodeRule;
 import io.jenkins.plugins.casc.misc.Util;
 import io.jenkins.plugins.casc.misc.junit.jupiter.WithJenkinsConfiguredWithCode;
 import io.jenkins.plugins.casc.model.CNode;
+import java.lang.reflect.Field;
 import java.util.List;
 import jenkins.model.Jenkins;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,23 @@ class GitLabConnectionConfigAsCodeTest {
         assertEquals(10, gitLabConnection.getReadTimeout());
         assertTrue(gitLabConnection.isIgnoreCertificateErrors());
         assertEquals(500, gitLabConnections.getMergeRequestDescriptionMaxLength());
+    }
+
+    @Test
+    @ConfiguredWithCode("global-config-minimal.yml")
+    void configure_gitlab_connection_with_defaults(JenkinsConfiguredWithCodeRule r) throws Exception {
+        // clientBuilderId, connectionTimeout and readTimeout are left out of the YAML
+        final GitLabConnection gitLabConnection =
+                GitLabConnectionConfig.get().getConnections().get(0);
+        assertEquals("minimal_gitlab_server", gitLabConnection.getName());
+        assertEquals("autodetect", gitLabConnection.getClientBuilderId());
+        // the registered autodetect builder leaves itself out of the candidates it tries
+        Field clientBuilder = GitLabConnection.class.getDeclaredField("clientBuilder");
+        clientBuilder.setAccessible(true);
+        assertSame(GitLabClientBuilder.getGitLabClientBuilderById("autodetect"), clientBuilder.get(gitLabConnection));
+        assertEquals(10, gitLabConnection.getConnectionTimeout());
+        assertEquals(10, gitLabConnection.getReadTimeout());
+        assertNotNull(gitLabConnection.getClient(null, null));
     }
 
     @Test
