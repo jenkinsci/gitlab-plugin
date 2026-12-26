@@ -8,15 +8,20 @@ import com.dabsquared.gitlabjenkins.gitlab.hook.model.State;
 import jakarta.ws.rs.NotFoundException;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-final class AutodetectingGitLabClient implements GitLabClient {
+final class AutodetectingGitLabClient implements GitLabClient, AutoCloseable {
+    private static final Logger LOGGER = Logger.getLogger(AutodetectingGitLabClient.class.getName());
+
     private final Iterable<GitLabClientBuilder> builders;
     private final String url;
     private final GitlabCredentialResolver credentialResolver;
     private final boolean ignoreCertificateErrors;
     private final int connectionTimeout;
     private final int readTimeout;
-    private GitLabClient delegate;
+    private final Object delegateLock = new Object();
+    private volatile GitLabClient delegate;
 
     AutodetectingGitLabClient(
             Iterable<GitLabClientBuilder> builders,
@@ -420,12 +425,39 @@ final class AutodetectingGitLabClient implements GitLabClient {
         });
     }
 
-    private GitLabClient delegate(boolean reset) {
-        if (reset || delegate == null) {
-            delegate = autodetectOrDie();
+    @Override
+    public void close() {
+        GitLabClient current;
+        synchronized (delegateLock) {
+            current = delegate;
+            delegate = null;
         }
+        closeQuietly(current);
+    }
 
-        return delegate;
+    private GitLabClient getDelegate() {
+        GitLabClient current = delegate;
+        if (current != null) {
+            return current;
+        }
+        synchronized (delegateLock) {
+            if (delegate == null) {
+                delegate = autodetectOrDie();
+            }
+            return delegate;
+        }
+    }
+
+    private GitLabClient resetDelegate(GitLabClient failedClient) {
+        synchronized (delegateLock) {
+            if (delegate == null || delegate == failedClient) {
+                GitLabClient previous = delegate;
+                delegate = null;
+                closeQuietly(previous);
+                delegate = autodetectOrDie();
+            }
+            return delegate;
+        }
     }
 
     private GitLabClient autodetectOrDie() {
@@ -446,29 +478,37 @@ final class AutodetectingGitLabClient implements GitLabClient {
                 return client;
             } catch (NotFoundException ignored) {
                 // api-endpoint not found (== api-level not supported by this client)
+                closeQuietly(client);
+            } catch (RuntimeException e) {
+                closeQuietly(client);
+                throw e;
             }
         }
 
         return null;
     }
 
-    private <R> R execute(GitLabOperation<R> operation) {
-        return operation.execute(false);
-    }
-
-    private abstract class GitLabOperation<R> {
-        private R execute(boolean reset) {
+    private static void closeQuietly(GitLabClient client) {
+        if (client instanceof AutoCloseable closeable) {
             try {
-                return execute(delegate(reset));
-            } catch (NotFoundException e) {
-                if (reset) {
-                    throw e;
-                }
-
-                return execute(true);
+                closeable.close();
+            } catch (Exception e) {
+                LOGGER.log(Level.WARNING, "Failed to close GitLab client", e);
             }
         }
+    }
 
+    private <R> R execute(GitLabOperation<R> operation) {
+        GitLabClient client = getDelegate();
+        try {
+            return operation.execute(client);
+        } catch (NotFoundException e) {
+            client = resetDelegate(client);
+            return operation.execute(client);
+        }
+    }
+
+    private abstract static class GitLabOperation<R> {
         abstract R execute(GitLabClient client);
     }
 }
