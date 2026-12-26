@@ -94,6 +94,52 @@ class MergeRequestHookTriggerHandlerImplTest {
     }
 
     @Test
+    void mergeRequest_exposes_assignees_list() throws Exception {
+        MergeRequestHookTriggerHandler handler = withConfig().build();
+
+        AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        AtomicReference<EnvVars> environmentHolder = new AtomicReference<>();
+
+        // current GitLab versions send an assignees list instead of a single assignee
+        OneShotEvent buildTriggered = doHandle(
+                handler,
+                defaultMergeRequestObjectAttributes(),
+                buildHolder,
+                environmentHolder,
+                null,
+                List.of(
+                        user().withName("Bob").withUsername("bob").build(),
+                        user().withName("Carol").withUsername("carol").build()));
+
+        assertThat(buildTriggered.isSignaled(), is(true));
+        jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
+        assertThat(environmentHolder.get().get("gitlabMergeRequestAssignee"), is("bob,carol"));
+    }
+
+    @Test
+    void mergeRequest_prefers_assignees_list_over_single_assignee() throws Exception {
+        MergeRequestHookTriggerHandler handler = withConfig().build();
+
+        AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        AtomicReference<EnvVars> environmentHolder = new AtomicReference<>();
+
+        // GitLab can send the legacy assignee field next to the full assignees list
+        User bob = user().withName("Bob").withUsername("bob").build();
+        OneShotEvent buildTriggered = doHandle(
+                handler,
+                defaultMergeRequestObjectAttributes(),
+                buildHolder,
+                environmentHolder,
+                null,
+                bob,
+                List.of(bob, user().withName("Carol").withUsername("carol").build()));
+
+        assertThat(buildTriggered.isSignaled(), is(true));
+        jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
+        assertThat(environmentHolder.get().get("gitlabMergeRequestAssignee"), is("bob,carol"));
+    }
+
+    @Test
     void mergeRequest_uses_last_commit_author_when_webhook_user_is_missing() throws Exception {
         MergeRequestHookTriggerHandler handler = withConfig().build();
 
@@ -646,6 +692,37 @@ class MergeRequestHookTriggerHandlerImplTest {
             AtomicReference<EnvVars> environmentHolder,
             User webhookUser)
             throws Exception {
+        return doHandle(
+                mergeRequestHookTriggerHandler, objectAttributes, buildHolder, environmentHolder, webhookUser, null);
+    }
+
+    private OneShotEvent doHandle(
+            MergeRequestHookTriggerHandler mergeRequestHookTriggerHandler,
+            MergeRequestObjectAttributesBuilder objectAttributes,
+            AtomicReference<FreeStyleBuild> buildHolder,
+            AtomicReference<EnvVars> environmentHolder,
+            User webhookUser,
+            List<User> assignees)
+            throws Exception {
+        return doHandle(
+                mergeRequestHookTriggerHandler,
+                objectAttributes,
+                buildHolder,
+                environmentHolder,
+                webhookUser,
+                null,
+                assignees);
+    }
+
+    private OneShotEvent doHandle(
+            MergeRequestHookTriggerHandler mergeRequestHookTriggerHandler,
+            MergeRequestObjectAttributesBuilder objectAttributes,
+            AtomicReference<FreeStyleBuild> buildHolder,
+            AtomicReference<EnvVars> environmentHolder,
+            User webhookUser,
+            User assignee,
+            List<User> assignees)
+            throws Exception {
         repository.start(tmp);
 
         final OneShotEvent buildTriggered = new OneShotEvent();
@@ -666,6 +743,8 @@ class MergeRequestHookTriggerHandlerImplTest {
                 project,
                 mergeRequestHook()
                         .withUser(webhookUser)
+                        .withAssignee(assignee)
+                        .withAssignees(assignees)
                         .withObjectAttributes(objectAttributes
                                 .withTargetBranch("refs/heads/" + repository.branch())
                                 .withLastCommit(commit().withAuthor(user().withName("Alice")
