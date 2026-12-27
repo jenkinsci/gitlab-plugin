@@ -27,10 +27,10 @@ import hudson.util.Secret;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import jenkins.model.Jenkins;
 import org.eclipse.jgit.util.StringUtils;
 import org.kohsuke.accmod.Restricted;
@@ -105,9 +105,9 @@ public class GitLabConnection extends AbstractDescribableImpl<GitLabConnection> 
         this.apiTokenId = apiTokenId;
         this.clientBuilder = clientBuilder;
         this.ignoreCertificateErrors = ignoreCertificateErrors;
-        this.connectionTimeout = connectionTimeout;
-        this.readTimeout = readTimeout;
-        clientCache = new HashMap<>();
+        this.connectionTimeout = connectionTimeout != null ? connectionTimeout : 10;
+        this.readTimeout = readTimeout != null ? readTimeout : 10;
+        clientCache = new ConcurrentHashMap<>();
     }
 
     public String getName() {
@@ -140,21 +140,17 @@ public class GitLabConnection extends AbstractDescribableImpl<GitLabConnection> 
 
     public GitLabClient getClient(Item item, String jobCredentialId) {
         final String clientId = buildClientCacheKey(item, jobCredentialId);
-        GitlabCredentialResolver credentialResolver = new GitlabCredentialResolver();
-        if ((jobCredentialId == null) || jobCredentialId.equals(apiTokenId)) {
-            credentialResolver.setCredentialsId(apiTokenId);
-        } else {
-            credentialResolver.setCredentialsId(jobCredentialId);
-            credentialResolver.setItem(item);
-        }
-
-        if (!clientCache.containsKey(clientId)) {
-            clientCache.put(
-                    clientId,
-                    clientBuilder.buildClient(
-                            url, credentialResolver, ignoreCertificateErrors, connectionTimeout, readTimeout));
-        }
-        return clientCache.get(clientId);
+        return clientCache.computeIfAbsent(clientId, key -> {
+            GitlabCredentialResolver credentialResolver = new GitlabCredentialResolver();
+            if ((jobCredentialId == null) || jobCredentialId.equals(apiTokenId)) {
+                credentialResolver.setCredentialsId(apiTokenId);
+            } else {
+                credentialResolver.setCredentialsId(jobCredentialId);
+                credentialResolver.setItem(item);
+            }
+            return clientBuilder.buildClient(
+                    url, credentialResolver, ignoreCertificateErrors, connectionTimeout, readTimeout);
+        });
     }
 
     private String buildClientCacheKey(Item item, String jobCredentialId) {
@@ -180,7 +176,7 @@ public class GitLabConnection extends AbstractDescribableImpl<GitLabConnection> 
                     readTimeout);
         }
         if (clientCache == null) {
-            clientCache = new HashMap<>();
+            clientCache = new ConcurrentHashMap<>();
         }
 
         return this;

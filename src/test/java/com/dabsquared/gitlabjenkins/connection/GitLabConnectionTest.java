@@ -16,7 +16,14 @@ import hudson.model.Item;
 import hudson.model.ItemGroup;
 import hudson.security.Permission;
 import hudson.util.Secret;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import jenkins.model.Jenkins;
 import org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl;
@@ -164,6 +171,63 @@ class GitLabConnectionTest {
 
         assertThat(clientB, sameInstance(clientA));
         assertThat(builder.getBuildCount(), is(1));
+    }
+
+    @Test
+    void getClient_concurrentAccess_buildsClientOnce() throws Exception {
+        int threadCount = 16;
+        CountingGitLabClientBuilder builder = new CountingGitLabClientBuilder();
+        GitLabConnection concurrentConnection =
+                new GitLabConnection("concurrent", "http://localhost", API_TOKEN_ID, builder, false, 10, 10);
+
+        CountDownLatch readyLatch = new CountDownLatch(threadCount);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        try {
+            List<Callable<GitLabClient>> tasks = new ArrayList<>(threadCount);
+            for (int i = 0; i < threadCount; i++) {
+                tasks.add(() -> {
+                    readyLatch.countDown();
+                    startLatch.await();
+                    return concurrentConnection.getClient(null, null);
+                });
+            }
+            List<Future<GitLabClient>> futures = new ArrayList<>(threadCount);
+            for (Callable<GitLabClient> task : tasks) {
+                futures.add(executor.submit(task));
+            }
+            readyLatch.await(5, TimeUnit.SECONDS);
+            startLatch.countDown();
+
+            GitLabClient firstClient = futures.get(0).get(5, TimeUnit.SECONDS);
+            assertThat(firstClient, notNullValue());
+            for (Future<GitLabClient> future : futures) {
+                assertThat(future.get(5, TimeUnit.SECONDS), sameInstance(firstClient));
+            }
+            assertThat(builder.getBuildCount(), is(1));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void constructor_nullTimeouts_defaultsToTen() {
+        CountingGitLabClientBuilder builder = new CountingGitLabClientBuilder();
+        GitLabConnection bothNull =
+                new GitLabConnection("both-null", "http://localhost", API_TOKEN_ID, builder, false, null, null);
+        assertThat(bothNull.getConnectionTimeout(), is(10));
+        assertThat(bothNull.getReadTimeout(), is(10));
+        assertThat(bothNull.getClient(null, null), notNullValue());
+
+        GitLabConnection nullConnectionTimeout =
+                new GitLabConnection("conn-null", "http://localhost", API_TOKEN_ID, builder, false, null, 25);
+        assertThat(nullConnectionTimeout.getConnectionTimeout(), is(10));
+        assertThat(nullConnectionTimeout.getReadTimeout(), is(25));
+
+        GitLabConnection nullReadTimeout =
+                new GitLabConnection("read-null", "http://localhost", API_TOKEN_ID, builder, false, 15, null);
+        assertThat(nullReadTimeout.getConnectionTimeout(), is(15));
+        assertThat(nullReadTimeout.getReadTimeout(), is(10));
     }
 
     private static ItemGroup<?> mockItemGroup(String fullName) {
