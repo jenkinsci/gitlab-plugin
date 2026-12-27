@@ -231,6 +231,64 @@ class CommitStatusUpdaterTest {
     }
 
     @Test
+    void multipleExplicitBuildsDoNotUseTriggeringProjectBranch() {
+        List<GitLabBranchBuild> builds = List.of(
+                new GitLabBranchBuild("testing/first", REVISION), new GitLabBranchBuild("testing/second", "2222222"));
+
+        CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, builds, null);
+
+        for (GitLabBranchBuild target : builds) {
+            verify(client)
+                    .changeBuildStatus(
+                            target.getProjectId(),
+                            target.getRevisionHash(),
+                            BuildState.success,
+                            null,
+                            STAGE,
+                            DisplayURLProvider.get().getRunURL(build),
+                            BuildState.success.name(),
+                            null);
+        }
+    }
+
+    @Test
+    void multipleExplicitBuildsUseTheirOwnRefs() {
+        GitLabBranchBuild first = new GitLabBranchBuild("testing/first", REVISION);
+        first.setRef("feature-first");
+
+        GitLabBranchBuild second = new GitLabBranchBuild("testing/second", "2222222");
+        second.setRef("feature-second");
+
+        List<GitLabBranchBuild> builds = List.of(first, second);
+        CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, builds, null);
+
+        for (GitLabBranchBuild target : builds) {
+            verify(client)
+                    .changeBuildStatus(
+                            target.getProjectId(),
+                            target.getRevisionHash(),
+                            BuildState.success,
+                            target.getRef(),
+                            STAGE,
+                            DisplayURLProvider.get().getRunURL(build),
+                            BuildState.success.name(),
+                            null);
+        }
+    }
+
+    @Test
+    void explicitRefTakesPrecedenceOverMergeRequestPipelineAttachment() {
+        GitLabBranchBuild target = new GitLabBranchBuild(Integer.toString(PROJECT_ID), REVISION);
+        target.setRef("feature-second");
+        when(gitLabConnectionConfig.isAttachStatusToMergeRequestPipeline()).thenReturn(true);
+
+        CommitStatusUpdater.updateCommitStatus(build, taskListener, BuildState.success, STAGE, List.of(target), null);
+
+        verify(client, never()).getPipelines(any(), any(), any());
+        verifyStatus(BuildState.success, "feature-second", null);
+    }
+
+    @Test
     void buildStateUpdateTestSpecificConnectionSpecificBuild() {
         ArrayList builds = new ArrayList();
         builds.add(new GitLabBranchBuild(Integer.toString(PROJECT_ID), REVISION));

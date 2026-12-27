@@ -82,6 +82,7 @@ public class CommitStatusUpdater {
             return;
         }
 
+        boolean multipleExplicitBuilds = gitLabBranchBuilds != null && gitLabBranchBuilds.size() > 1;
         EnvVars environment = null;
         if (gitLabBranchBuilds == null || gitLabBranchBuilds.isEmpty()) {
             try {
@@ -118,7 +119,9 @@ public class CommitStatusUpdater {
                                 Level.INFO,
                                 "Updating build '%s' to '%s'".formatted(gitLabBranchBuild.getProjectId(), state));
                         Integer pipelineId = null;
-                        if (shouldAttachStatusToMergeRequestPipeline(attachStatusToMergeRequestPipeline)) {
+                        // An explicit ref identifies the target more precisely than a SHA-only MR lookup.
+                        if (StringUtils.isBlank(gitLabBranchBuild.getRef())
+                                && shouldAttachStatusToMergeRequestPipeline(attachStatusToMergeRequestPipeline)) {
                             pipelineId = resolveMergeRequestPipelineId(
                                     current_client,
                                     gitLabBranchBuild.getProjectId(),
@@ -134,7 +137,15 @@ public class CommitStatusUpdater {
                         // pipeline_id, ref becomes redundant (and actively wrong, since the
                         // build's branch name never matches a merge request pipeline's own
                         // ref) - omit it so GitLab derives ref from the pipeline instead.
-                        String ref = pipelineId == null ? getBuildBranchOrTag(build, environment) : null;
+                        // Use the target's ref when supplied. A pipeline ID takes precedence.
+                        String ref = null;
+                        if (pipelineId == null) {
+                            if (StringUtils.isNotBlank(gitLabBranchBuild.getRef())) {
+                                ref = gitLabBranchBuild.getRef();
+                            } else if (!multipleExplicitBuilds) {
+                                ref = getBuildBranchOrTag(build, environment);
+                            }
+                        }
                         current_client.changeBuildStatus(
                                 gitLabBranchBuild.getProjectId(),
                                 gitLabBranchBuild.getRevisionHash(),
