@@ -3,6 +3,7 @@ package com.dabsquared.gitlabjenkins.gitlab.api.impl;
 import com.dabsquared.gitlabjenkins.gitlab.api.GitLabClient;
 import com.dabsquared.gitlabjenkins.gitlab.api.model.*;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.State;
+import jakarta.ws.rs.client.Client;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -10,17 +11,20 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 
-final class ResteasyGitLabClient implements GitLabClient {
+final class ResteasyGitLabClient implements GitLabClient, AutoCloseable {
     private static final int PAGE_SIZE = 100;
 
     private final String hostUrl;
     private final GitLabApiProxy api;
     private final Function<MergeRequest, Integer> mergeRequestIdProvider;
+    private final Client client;
 
-    ResteasyGitLabClient(String hostUrl, GitLabApiProxy api, Function<MergeRequest, Integer> mergeRequestIdProvider) {
+    ResteasyGitLabClient(
+            String hostUrl, GitLabApiProxy api, Function<MergeRequest, Integer> mergeRequestIdProvider, Client client) {
         this.hostUrl = hostUrl;
         this.api = api;
         this.mergeRequestIdProvider = mergeRequestIdProvider;
+        this.client = client;
     }
 
     @Override
@@ -238,6 +242,13 @@ final class ResteasyGitLabClient implements GitLabClient {
     @Override
     public List<MergeRequest> getCommitMergeRequests(String projectId, String sha) {
         return api.getCommitMergeRequests(projectId, sha);
+    }
+
+    @Override
+    public void close() {
+        if (client != null) {
+            client.close();
+        }
     }
 
     /**
