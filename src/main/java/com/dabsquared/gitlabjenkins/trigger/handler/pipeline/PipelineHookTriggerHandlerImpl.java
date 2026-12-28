@@ -226,6 +226,7 @@ class PipelineHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<Pipel
                         hook.getObjectAttributes().getRef() == null
                                 ? ""
                                 : hook.getObjectAttributes().getRef())
+                .withIsTag(String.valueOf(hook.getObjectAttributes().getIsTag()))
                 .withSha(
                         hook.getObjectAttributes().getSha() == null
                                 ? ""

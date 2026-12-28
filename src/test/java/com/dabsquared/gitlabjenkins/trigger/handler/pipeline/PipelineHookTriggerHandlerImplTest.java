@@ -10,6 +10,7 @@ import static com.dabsquared.gitlabjenkins.trigger.filter.MergeRequestLabelFilte
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 
+import com.dabsquared.gitlabjenkins.cause.GitLabWebHookCause;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.PipelineHook;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.User;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
@@ -22,6 +23,7 @@ import hudson.util.OneShotEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
@@ -30,6 +32,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.TestBuilder;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
@@ -124,8 +128,11 @@ class PipelineHookTriggerHandlerImplTest {
         jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
     }
 
-    @Test
-    void pipeline_build() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"v1.2.0, true", "master, false"})
+    void pipeline_build(String ref, boolean tag) throws Exception {
+        pipelineHook.getObjectAttributes().setRef(ref);
+        pipelineHook.getObjectAttributes().setTag(tag);
 
         final OneShotEvent buildTriggered = new OneShotEvent();
         FreeStyleProject project = jenkins.createFreeStyleProject();
@@ -150,6 +157,11 @@ class PipelineHookTriggerHandlerImplTest {
         buildTriggered.block(10000);
         assertThat(buildTriggered.isSignaled(), is(true));
         jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
+
+        GitLabWebHookCause cause = buildHolder.get().getCause(GitLabWebHookCause.class);
+        Map<String, String> variables = cause.getData().getBuildVariables();
+        assertThat(variables.get("ref"), is(ref));
+        assertThat(variables.get("isTag"), is(String.valueOf(tag)));
     }
 
     @Test
