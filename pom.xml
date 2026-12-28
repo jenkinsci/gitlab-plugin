@@ -4,7 +4,7 @@
   <parent>
     <groupId>org.jenkins-ci.plugins</groupId>
     <artifactId>plugin</artifactId>
-    <version>6.2250.va_d01d559a_209</version>
+    <version>6.2268.v7f93f89e0e95</version>
     <relativePath />
   </parent>
 
