@@ -48,7 +48,6 @@ import hudson.model.OneOffExecutor;
 import hudson.model.Project;
 import hudson.model.Queue;
 import hudson.model.Result;
-import hudson.model.Run;
 import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
@@ -213,14 +212,7 @@ class MergeRequestBuildHandlerTest {
                         contains("team-a/job/build"),
                         eq(BuildState.canceled.name()));
         verify(gitLabClient, never())
-                .changeBuildStatus(
-                        eq(1),
-                        eq("commitB"),
-                        eq(BuildState.canceled),
-                        any(),
-                        any(),
-                        any(),
-                        any());
+                .changeBuildStatus(eq(1), eq("commitB"), eq(BuildState.canceled), any(), any(), any(), any());
     }
 
     @Test
