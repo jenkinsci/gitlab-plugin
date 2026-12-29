@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -64,7 +65,7 @@ class PushBuildActionTest {
 
         new PushBuildAction(testProject, getJson("PushEvent_missingRepositoryUrl.json"), null).execute(response);
 
-        verify(trigger, never()).onPost(any(PushHook.class));
+        verify(trigger, never()).onPost(any(PushHook.class), isNull());
     }
 
     @Test
@@ -79,7 +80,7 @@ class PushBuildActionTest {
                 () -> new PushBuildAction(testProject, json, null).execute(response));
 
         ArgumentCaptor<PushHook> pushHookArgumentCaptor = ArgumentCaptor.forClass(PushHook.class);
-        verify(trigger).onPost(pushHookArgumentCaptor.capture());
+        verify(trigger).onPost(pushHookArgumentCaptor.capture(), isNull());
 
         PushHook hook = pushHookArgumentCaptor.getValue();
         assertThat(hook.getProject(), is(notNullValue()));
@@ -99,7 +100,7 @@ class PushBuildActionTest {
         assertThrows(
                 HttpResponses.HttpResponseException.class,
                 () -> new PushBuildAction(testProject, getJson("PushEvent.json"), "wrong-secret").execute(response));
-        verify(trigger, never()).onPost(any(PushHook.class));
+        verify(trigger, never()).onPost(any(PushHook.class), isNull());
     }
 
     private String getJson(String name) throws Exception {

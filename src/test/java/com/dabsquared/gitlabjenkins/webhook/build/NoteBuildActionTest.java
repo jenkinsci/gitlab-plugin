@@ -3,6 +3,7 @@ package com.dabsquared.gitlabjenkins.webhook.build;
 import static com.dabsquared.gitlabjenkins.cause.CauseDataBuilder.causeData;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 
 import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
@@ -75,7 +76,7 @@ class NoteBuildActionTest {
         assertThrows(
                 HttpResponses.HttpResponseException.class,
                 () -> new NoteBuildAction(testProject, getJson("NoteEvent.json"), null).execute(response));
-        verify(trigger).onPost(any(NoteHook.class));
+        verify(trigger).onPost(any(NoteHook.class), isNull());
     }
 
     @Test
@@ -91,7 +92,7 @@ class NoteBuildActionTest {
                 HttpResponses.HttpResponseException.class,
                 () -> new NoteBuildAction(testProject, getJson("NoteEvent_alreadyBuiltMR.json"), null)
                         .execute(response));
-        verify(trigger).onPost(any(NoteHook.class));
+        verify(trigger).onPost(any(NoteHook.class), isNull());
     }
 
     @Test
@@ -132,7 +133,7 @@ class NoteBuildActionTest {
                 HttpResponses.HttpResponseException.class,
                 () -> new NoteBuildAction(testProject, getJson("NoteEvent_alreadyBuiltMR.json"), null)
                         .execute(response));
-        verify(trigger).onPost(any(NoteHook.class));
+        verify(trigger).onPost(any(NoteHook.class), isNull());
     }
 
     private String getJson(String name) throws Exception {

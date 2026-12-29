@@ -15,6 +15,7 @@ import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilter;
 import com.dabsquared.gitlabjenkins.trigger.filter.MergeRequestLabelFilter;
 import com.dabsquared.gitlabjenkins.trigger.handler.AbstractWebHookTriggerHandler;
 import com.dabsquared.gitlabjenkins.util.BuildUtil;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.model.Job;
 import hudson.model.Run;
 import hudson.plugins.git.GitSCM;
@@ -142,30 +143,56 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
             boolean ciSkip,
             BranchFilter branchFilter,
             MergeRequestLabelFilter mergeRequestLabelFilter) {
-        if (isExecutable(job, hook)) {
-            List<String> labelsNames = new ArrayList<>();
-            if (hook.getLabels() != null) {
-                for (MergeRequestLabel label : hook.getLabels()) {
-                    labelsNames.add(label.getTitle());
-                }
-            }
+        handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, null);
+    }
 
-            if (mergeRequestLabelFilter.isMergeRequestAllowed(labelsNames)) {
-                super.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
+    @Override
+    public void handle(
+            Job<?, ?> job,
+            MergeRequestHook hook,
+            boolean ciSkip,
+            BranchFilter branchFilter,
+            MergeRequestLabelFilter mergeRequestLabelFilter,
+            WebhookDiagnosticContext diagnosticContext) {
+        if (!isExecutable(job, hook, diagnosticContext)) {
+            return;
+        }
+
+        List<String> labelsNames = new ArrayList<>();
+        if (hook.getLabels() != null) {
+            for (MergeRequestLabel label : hook.getLabels()) {
+                labelsNames.add(label.getTitle());
             }
+        }
+
+        if (mergeRequestLabelFilter.isMergeRequestAllowed(labelsNames)) {
+            logDiagnostic(diagnosticContext, "merge request label filter accepted webhook");
+            super.handleWithDiagnosticContext(
+                    job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
+        } else {
+            logDiagnostic(diagnosticContext, "webhook rejected: merge request label filter did not allow the labels");
         }
     }
 
     protected boolean isNewCommitPushed(MergeRequestHook hook) {
+        return isNewCommitPushed(hook, null);
+    }
+
+    private boolean isNewCommitPushed(MergeRequestHook hook, WebhookDiagnosticContext diagnosticContext) {
         if (this.onlyIfNewCommitsPushed) {
             if (hook.getObjectAttributes().getAction().equals(Action.update)) {
-                return hook.getObjectAttributes().getOldrev() != null;
+                boolean newCommitPushed = hook.getObjectAttributes().getOldrev() != null;
+                if (!newCommitPushed) {
+                    logDiagnostic(diagnosticContext, "update event has no previous revision");
+                }
+                return newCommitPushed;
             }
         }
         return true;
     }
 
-    private boolean isExecutable(Job<?, ?> job, MergeRequestHook hook) {
+    private boolean isExecutable(
+            Job<?, ?> job, MergeRequestHook hook, WebhookDiagnosticContext diagnosticContext) {
         // conditions to actually trigger a job with GitLab Trigger set
         // 1. config options are OK to react on this MR and MR is not work in progress
         // 2. if MR's labels include label(s) from force label list - build right away
@@ -175,17 +202,39 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
         MergeRequestObjectAttributes objectAttributes = hook.getObjectAttributes();
         boolean forcedByAddedLabel = isForcedByAddedLabel(hook);
 
-        if (isAllowedByConfig(objectAttributes) && isNotSkipWorkInProgressMergeRequest(objectAttributes)) {
-            if (forcedByAddedLabel) {
-                return true;
-            } else {
-                if (isLastCommitNotYetBuild(job, hook)) {
-                    return isNewCommitPushed(hook) || isChangedToNotDraft(hook);
-                }
-            }
+        if (!isAllowedByConfig(objectAttributes)) {
+            logDiagnostic(diagnosticContext, "webhook rejected: merge request did not satisfy trigger configuration");
+            return false;
         }
 
-        return false;
+        if (!isNotSkipWorkInProgressMergeRequest(objectAttributes)) {
+            logDiagnostic(diagnosticContext, "webhook rejected: work-in-progress merge request is configured to be skipped");
+            return false;
+        }
+
+        if (forcedByAddedLabel) {
+            logDiagnostic(diagnosticContext, "merge request accepted: configured label was added");
+            return true;
+        }
+
+        if (!isLastCommitNotYetBuild(job, hook, diagnosticContext)) {
+            return false;
+        }
+
+        boolean newCommitPushed = isNewCommitPushed(hook, diagnosticContext);
+        boolean changedToNotDraft = isChangedToNotDraft(hook);
+        if (!newCommitPushed && !changedToNotDraft) {
+            logDiagnostic(diagnosticContext, "webhook rejected: no new commit was pushed and merge request was not changed from draft");
+        }
+        return newCommitPushed || changedToNotDraft;
+    }
+
+    private void logDiagnostic(WebhookDiagnosticContext diagnosticContext, String message) {
+        if (diagnosticContext != null) {
+            diagnosticContext.log(LOGGER, Level.FINEST, message);
+        } else {
+            LOGGER.log(Level.FINEST, message);
+        }
     }
 
     @Override
@@ -323,7 +372,8 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
         }
     }
 
-    private boolean isLastCommitNotYetBuild(Job<?, ?> project, MergeRequestHook hook) {
+    private boolean isLastCommitNotYetBuild(
+            Job<?, ?> project, MergeRequestHook hook, WebhookDiagnosticContext diagnosticContext) {
         MergeRequestObjectAttributes objectAttributes = hook.getObjectAttributes();
 
         if (objectAttributes == null) {
@@ -356,6 +406,7 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
             LOGGER.log(
                     Level.INFO,
                     "Last commit in Merge Request has already been built in build #" + mergeBuild.getNumber());
+            logDiagnostic(diagnosticContext, "webhook rejected: last commit in merge request was already built");
             return false;
         }
 

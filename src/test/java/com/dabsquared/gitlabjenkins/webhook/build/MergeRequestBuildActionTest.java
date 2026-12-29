@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -104,8 +105,9 @@ class MergeRequestBuildActionTest {
             testProject.addTrigger(mockTrigger);
             executeMergeRequestAction(testProject, getJson("MergeRequestEvent.json"));
         } finally {
-            ArgumentCaptor<MergeRequestHook> pushHookArgumentCaptor = ArgumentCaptor.forClass(MergeRequestHook.class);
-            verify(mockTrigger).onPost(pushHookArgumentCaptor.capture());
+            ArgumentCaptor<MergeRequestHook> pushHookArgumentCaptor =
+                    ArgumentCaptor.forClass(MergeRequestHook.class);
+            verify(mockTrigger).onPost(pushHookArgumentCaptor.capture(), isNull());
             assertThat(pushHookArgumentCaptor.getValue().getProject(), is(notNullValue()));
             assertThat(pushHookArgumentCaptor.getValue().getProject().getWebUrl(), is(notNullValue()));
         }
@@ -210,7 +212,8 @@ class MergeRequestBuildActionTest {
                         .build()));
         future.get();
 
-        executeMergeRequestAction(testProject, getJson("MergeRequestEvent_alreadyBuiltMR_differentTargetBranch.json"));
+        executeMergeRequestAction(
+                testProject, getJson("MergeRequestEvent_alreadyBuiltMR_differentTargetBranch.json"));
 
         assertTrue(wouldFire);
     }

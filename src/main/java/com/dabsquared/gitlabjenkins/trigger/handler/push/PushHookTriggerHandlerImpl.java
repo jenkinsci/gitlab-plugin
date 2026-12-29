@@ -10,6 +10,7 @@ import com.dabsquared.gitlabjenkins.trigger.exception.NoRevisionToBuildException
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilter;
 import com.dabsquared.gitlabjenkins.trigger.filter.MergeRequestLabelFilter;
 import com.dabsquared.gitlabjenkins.trigger.handler.AbstractWebHookTriggerHandler;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.model.Job;
 import hudson.plugins.git.GitSCM;
 import hudson.plugins.git.RevisionParameterAction;
@@ -39,8 +40,30 @@ class PushHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<PushHook>
             boolean ciSkip,
             BranchFilter branchFilter,
             MergeRequestLabelFilter mergeRequestLabelFilter) {
+        handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, null);
+    }
+
+    @Override
+    public void handle(
+            Job<?, ?> job,
+            PushHook hook,
+            boolean ciSkip,
+            BranchFilter branchFilter,
+            MergeRequestLabelFilter mergeRequestLabelFilter,
+            WebhookDiagnosticContext diagnosticContext) {
         if (isNoRemoveBranchPush(hook) || this.triggerToBranchDeleteRequest) {
-            super.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
+            super.handleWithDiagnosticContext(
+                    job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
+        } else {
+            logDiagnostic(diagnosticContext, "webhook rejected: branch deletion push events are disabled");
+        }
+    }
+
+    private void logDiagnostic(WebhookDiagnosticContext diagnosticContext, String message) {
+        if (diagnosticContext != null) {
+            diagnosticContext.log(LOGGER, Level.FINEST, message);
+        } else {
+            LOGGER.log(Level.FINEST, message);
         }
     }
 

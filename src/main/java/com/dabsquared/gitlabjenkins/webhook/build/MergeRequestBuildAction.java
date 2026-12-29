@@ -7,6 +7,7 @@ import com.dabsquared.gitlabjenkins.gitlab.hook.model.MergeRequestHook;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.MergeRequestObjectAttributes;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.Project;
 import com.dabsquared.gitlabjenkins.util.JsonUtil;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import hudson.model.Item;
 import hudson.model.Job;
@@ -27,6 +28,15 @@ public class MergeRequestBuildAction extends BuildWebHookAction {
     private final String secretToken;
 
     public MergeRequestBuildAction(Item project, String json, String secretToken) {
+        this(project, json, secretToken, null);
+    }
+
+    public MergeRequestBuildAction(
+            Item project,
+            String json,
+            String secretToken,
+            WebhookDiagnosticContext diagnosticContext) {
+        super(diagnosticContext);
         LOGGER.log(Level.FINE, "MergeRequest: {0}", toPrettyPrint(json));
         this.project = project;
         this.mergeRequestHook = JsonUtil.read(json, MergeRequestHook.class);
@@ -42,6 +52,15 @@ public class MergeRequestBuildAction extends BuildWebHookAction {
      * @param secretToken Secret Token
      */
     public MergeRequestBuildAction(Item project, JsonNode json, String secretToken) {
+        this(project, json, secretToken, null);
+    }
+
+    public MergeRequestBuildAction(
+            Item project,
+            JsonNode json,
+            String secretToken,
+            WebhookDiagnosticContext diagnosticContext) {
+        super(diagnosticContext);
         LOGGER.log(Level.FINE, "MergeRequest: {0}", toPrettyPrint(json));
         this.project = project;
         this.mergeRequestHook = JsonUtil.read(json, MergeRequestHook.class);
@@ -75,10 +94,11 @@ public class MergeRequestBuildAction extends BuildWebHookAction {
         if (!(project instanceof Job<?, ?>)) {
             throw HttpResponses.errorWithoutStack(409, "Merge Request Hook is not supported for this project");
         }
-        ACL.impersonate(ACL.SYSTEM, new TriggerNotifier(project, secretToken, Jenkins.getAuthentication()) {
+        ACL.impersonate(ACL.SYSTEM, new TriggerNotifier(
+                project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
             @Override
             protected void performOnPost(GitLabPushTrigger trigger) {
-                trigger.onPost(mergeRequestHook);
+                trigger.onPost(mergeRequestHook, diagnosticContext);
             }
         });
         throw HttpResponses.ok();

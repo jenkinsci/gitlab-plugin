@@ -5,6 +5,7 @@ import static com.dabsquared.gitlabjenkins.util.JsonUtil.toPrettyPrint;
 import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.*;
 import com.dabsquared.gitlabjenkins.util.JsonUtil;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import hudson.model.Item;
 import hudson.model.Job;
@@ -28,6 +29,15 @@ public class PipelineBuildAction extends BuildWebHookAction {
     private final String secretToken;
 
     public PipelineBuildAction(Item project, String json, String secretToken) {
+        this(project, json, secretToken, null);
+    }
+
+    public PipelineBuildAction(
+            Item project,
+            String json,
+            String secretToken,
+            WebhookDiagnosticContext diagnosticContext) {
+        super(diagnosticContext);
         LOGGER.log(Level.FINE, "Pipeline event: {0}", toPrettyPrint(json));
         this.project = project;
         this.pipelineBuildHook = JsonUtil.read(json, PipelineHook.class);
@@ -43,6 +53,15 @@ public class PipelineBuildAction extends BuildWebHookAction {
      * @param secretToken Secret Token
      */
     public PipelineBuildAction(Item project, JsonNode json, String secretToken) {
+        this(project, json, secretToken, null);
+    }
+
+    public PipelineBuildAction(
+            Item project,
+            JsonNode json,
+            String secretToken,
+            WebhookDiagnosticContext diagnosticContext) {
+        super(diagnosticContext);
         LOGGER.log(Level.FINE, "Pipeline event: {0}", toPrettyPrint(json));
         this.project = project;
         this.pipelineBuildHook = JsonUtil.read(json, PipelineHook.class);
@@ -72,10 +91,11 @@ public class PipelineBuildAction extends BuildWebHookAction {
         if (!(project instanceof Job<?, ?>)) {
             throw HttpResponses.errorWithoutStack(409, "Pipeline Hook is not supported for this project");
         }
-        ACL.impersonate(ACL.SYSTEM, new TriggerNotifier(project, secretToken, Jenkins.getAuthentication()) {
+        ACL.impersonate(ACL.SYSTEM, new TriggerNotifier(
+                project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
             @Override
             protected void performOnPost(GitLabPushTrigger trigger) {
-                trigger.onPost(pipelineBuildHook);
+                trigger.onPost(pipelineBuildHook, diagnosticContext);
             }
         });
         throw HttpResponses.ok();

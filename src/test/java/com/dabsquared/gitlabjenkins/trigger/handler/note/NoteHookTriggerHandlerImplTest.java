@@ -21,6 +21,7 @@ import com.dabsquared.gitlabjenkins.gitlab.hook.model.User;
 import com.dabsquared.gitlabjenkins.testhelpers.LoopbackGitRepository;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterFactory;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.EnvVars;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
@@ -30,8 +31,14 @@ import hudson.plugins.git.GitSCM;
 import hudson.util.OneShotEvent;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +81,82 @@ class NoteHookTriggerHandlerImplTest {
     @BeforeEach
     void setUp() {
         noteHookTriggerHandler = new NoteHookTriggerHandlerImpl("ci-run");
+    }
+
+    @Test
+    void note_emptyTriggerPattern_logsDiagnostic() throws IOException {
+        assertDiagnosticLogged(
+                "",
+                "ci-run",
+                "webhook rejected: no trigger phrase pattern configured");
+    }
+
+    @Test
+    void note_nonMatchingTriggerPhrase_logsDiagnostic() throws IOException {
+        assertDiagnosticLogged(
+                "ci-run",
+                "please ci-run",
+                "webhook rejected: note does not match the configured trigger phrase pattern");
+    }
+
+    private void assertDiagnosticLogged(String noteRegex, String note, String expectedMessage)
+            throws IOException {
+        Logger logger = Logger.getLogger(NoteHookTriggerHandlerImpl.class.getName());
+        Level previousLevel = logger.getLevel();
+        TestLogHandler logHandler = new TestLogHandler();
+
+        logger.setLevel(Level.FINEST);
+        logger.addHandler(logHandler);
+
+        try {
+            NoteHookTriggerHandler handler = new NoteHookTriggerHandlerImpl(noteRegex);
+            WebhookDiagnosticContext diagnosticContext = WebhookDiagnosticContext.create();
+
+            NoteHook hook = noteHook()
+                    .withObjectAttributes(noteObjectAttributes()
+                            .withNote(note)
+                            .build())
+                    .build();
+
+            handler.handle(
+                    jenkins.createFreeStyleProject(),
+                    hook,
+                    false,
+                    BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
+                    newMergeRequestLabelFilter(null),
+                    diagnosticContext);
+
+            assertEquals(1, logHandler.records.size());
+
+            LogRecord record = logHandler.records.get(0);
+            assertEquals("Webhook [id={0}] {1}", record.getMessage());
+            assertEquals(diagnosticContext.getCorrelationId(), record.getParameters()[0]);
+            assertEquals(expectedMessage, record.getParameters()[1]);
+        } finally {
+            logger.removeHandler(logHandler);
+            logger.setLevel(previousLevel);
+        }
+    }
+
+    private static class TestLogHandler extends Handler {
+        private final List<LogRecord> records = new ArrayList<>();
+
+        TestLogHandler() {
+            setLevel(Level.ALL);
+        }
+
+        @Override
+        public void publish(LogRecord record) {
+            if (isLoggable(record)) {
+                records.add(record);
+            }
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void close() {}
     }
 
     @Test
