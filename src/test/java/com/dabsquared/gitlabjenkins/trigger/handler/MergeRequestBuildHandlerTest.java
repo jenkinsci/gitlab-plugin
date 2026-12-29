@@ -11,6 +11,7 @@ import static org.mockito.Mockito.contains;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -37,17 +38,21 @@ import com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.UserBuil
 import com.dabsquared.gitlabjenkins.publisher.GitLabCommitStatusPublisher;
 import com.dabsquared.gitlabjenkins.trigger.TriggerOpenMergeRequest;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
+import hudson.model.AbstractBuild;
+import hudson.model.Computer;
 import hudson.model.Executor;
 import hudson.model.FreeStyleProject;
 import hudson.model.ItemGroup;
 import hudson.model.Job;
+import hudson.model.OneOffExecutor;
 import hudson.model.Project;
 import hudson.model.Queue;
 import hudson.model.Result;
 import hudson.model.Run;
-import hudson.util.RunList;
 import java.io.File;
 import java.util.Arrays;
+import java.util.Collections;
+import jenkins.model.Jenkins;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -55,8 +60,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.jvnet.hudson.test.JenkinsRule;
+import org.jvnet.hudson.test.MockFolder;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @WithJenkins
@@ -171,54 +178,155 @@ class MergeRequestBuildHandlerTest {
     }
 
     @Test
+    void cancelPendingBuildsDoesNotMatchJobsWithSameShortNameInOtherFolders() throws Exception {
+        MockFolder folderA = jenkins.createFolder("team-a");
+        FreeStyleProject projectA = folderA.createProject(FreeStyleProject.class, "build");
+        projectA.setQuietPeriod(5000);
+        projectA.getPublishersList().add(new GitLabCommitStatusPublisher(GITLAB_BUILD_NAME, false));
+        projectA.addProperty(gitLabConnectionProperty);
+
+        MockFolder folderB = jenkins.createFolder("team-b");
+        FreeStyleProject projectB = folderB.createProject(FreeStyleProject.class, "build");
+        projectB.setQuietPeriod(5000);
+        projectB.getPublishersList().add(new GitLabCommitStatusPublisher(GITLAB_BUILD_NAME, false));
+        projectB.addProperty(gitLabConnectionProperty);
+
+        GitLabPushTrigger triggerA = gitLabPushTrigger(projectA);
+        GitLabPushTrigger triggerB = gitLabPushTrigger(projectB);
+
+        triggerA.onPost(mergeRequestHook(1, "sourceBranch", "commitA"));
+        triggerB.onPost(mergeRequestHook(1, "sourceBranch", "commitB"));
+        assertThat(jenkins.getInstance().getQueue().getItems().length, is(2));
+
+        new MergeRequestBuildHandler().cancelPendingBuilds(projectA, 1, "sourceBranch");
+
+        Queue.Item[] remaining = jenkins.getInstance().getQueue().getItems();
+        assertThat(remaining.length, is(1));
+        assertThat(remaining[0].task, is(projectB));
+        verify(gitLabClient)
+                .changeBuildStatus(
+                        eq(1),
+                        eq("commitA"),
+                        eq(BuildState.canceled),
+                        eq("sourceBranch"),
+                        eq(GITLAB_BUILD_NAME),
+                        contains("team-a/job/build"),
+                        eq(BuildState.canceled.name()));
+        verify(gitLabClient, never())
+                .changeBuildStatus(
+                        eq(1),
+                        eq("commitB"),
+                        eq(BuildState.canceled),
+                        any(),
+                        any(),
+                        any(),
+                        any());
+    }
+
+    @Test
+    void cancelPendingBuildsHandlesMissingConnectionPropertyAndNullClient() throws Exception {
+        FreeStyleProject withoutProperty = jenkins.createFreeStyleProject("no-prop");
+        withoutProperty.setQuietPeriod(5000);
+        withoutProperty.getPublishersList().add(new GitLabCommitStatusPublisher(GITLAB_BUILD_NAME, false));
+        GitLabPushTrigger triggerWithoutProperty = gitLabPushTrigger(withoutProperty);
+        triggerWithoutProperty.onPost(mergeRequestHook(1, "sourceBranch", "commit1"));
+
+        FreeStyleProject withNullClient = jenkins.createFreeStyleProject("null-client");
+        withNullClient.setQuietPeriod(5000);
+        withNullClient.getPublishersList().add(new GitLabCommitStatusPublisher(GITLAB_BUILD_NAME, false));
+        GitLabConnectionProperty nullClientProperty = mock(GitLabConnectionProperty.class);
+        when(nullClientProperty.getClient()).thenReturn(null);
+        withNullClient.addProperty(nullClientProperty);
+        GitLabPushTrigger triggerWithNullClient = gitLabPushTrigger(withNullClient);
+        triggerWithNullClient.onPost(mergeRequestHook(1, "sourceBranch", "commit2"));
+
+        assertThat(jenkins.getInstance().getQueue().getItems().length, is(2));
+
+        MergeRequestBuildHandler handler = new MergeRequestBuildHandler();
+        handler.cancelPendingBuilds(withoutProperty, 1, "sourceBranch");
+        handler.cancelPendingBuilds(withNullClient, 1, "sourceBranch");
+
+        assertThat(jenkins.getInstance().getQueue().getItems().length, is(0));
+    }
+
+    @Test
     void cancelRunningBuildsAbortsOnlyBuildsMatchingSourceProjectIdAndSourceBranch() {
         Job<?, ?> job = mock(Job.class);
-        when(job.getName()).thenReturn("job1");
+        lenient().when(job.getName()).thenReturn("job1");
+
+        Job<?, ?> otherJob = mock(Job.class);
 
         // Matching: same source project, same source branch — should be aborted.
-        Executor matchExec1 = mock(Executor.class);
-        Run<?, ?> match1 = runningBuildWithCause(matchExec1, 1, "feature-branch");
+        Executor matchExec = mock(Executor.class);
+        AbstractBuild<?, ?> match1 = runningBuildWithCause(job, 1, "feature-branch");
+        when(matchExec.getCurrentExecutable()).thenReturn(match1);
 
-        Executor matchExec2 = mock(Executor.class);
-        Run<?, ?> match2 = runningBuildWithCause(matchExec2, 1, "feature-branch");
+        OneOffExecutor matchOneOffExec = mock(OneOffExecutor.class);
+        AbstractBuild<?, ?> match2 = runningBuildWithCause(job, 1, "feature-branch");
+        when(matchOneOffExec.getCurrentExecutable()).thenReturn(match2);
 
         // Non-matching: same project, different branch.
         Executor otherBranchExec = mock(Executor.class);
-        Run<?, ?> otherBranch = runningBuildWithCause(null, 1, "another-branch");
+        AbstractBuild<?, ?> otherBranch = runningBuildWithCause(job, 1, "another-branch");
+        when(otherBranchExec.getCurrentExecutable()).thenReturn(otherBranch);
 
         // Non-matching: different project, same branch.
         Executor otherProjectExec = mock(Executor.class);
-        Run<?, ?> otherProject = runningBuildWithCause(null, 2, "feature-branch");
+        AbstractBuild<?, ?> otherProject = runningBuildWithCause(job, 2, "feature-branch");
+        when(otherProjectExec.getCurrentExecutable()).thenReturn(otherProject);
 
         // Non-matching: already finished.
-        Run<?, ?> finished = mock(Run.class);
+        Executor finishedExec = mock(Executor.class);
+        AbstractBuild<?, ?> finished = mock(AbstractBuild.class);
+        doReturn(job).when(finished).getParent();
         when(finished.isBuilding()).thenReturn(false);
+        when(finishedExec.getCurrentExecutable()).thenReturn(finished);
 
         // Non-matching: building but has no GitLab cause (e.g. triggered manually).
-        Run<?, ?> manualBuild = mock(Run.class);
+        Executor manualExec = mock(Executor.class);
+        AbstractBuild<?, ?> manualBuild = mock(AbstractBuild.class);
+        doReturn(job).when(manualBuild).getParent();
         when(manualBuild.isBuilding()).thenReturn(true);
         when(manualBuild.getCause(GitLabWebHookCause.class)).thenReturn(null);
+        when(manualExec.getCurrentExecutable()).thenReturn(manualBuild);
 
-        RunList<Run<?, ?>> runs =
-                RunList.fromRuns(Arrays.asList(match1, match2, otherBranch, otherProject, finished, manualBuild));
-        doReturn(runs).when(job).getBuilds();
+        // Non-matching: belongs to a different job.
+        Executor otherJobExec = mock(Executor.class);
+        AbstractBuild<?, ?> otherJobRun = mock(AbstractBuild.class);
+        doReturn(otherJob).when(otherJobRun).getParent();
+        when(otherJobExec.getCurrentExecutable()).thenReturn(otherJobRun);
 
-        new MergeRequestBuildHandler().cancelRunningBuilds(job, 1, "feature-branch");
+        Computer computer = mock(Computer.class);
+        doReturn(Arrays.asList(matchExec, otherBranchExec, otherProjectExec, finishedExec, manualExec, otherJobExec))
+                .when(computer)
+                .getExecutors();
+        doReturn(Collections.singletonList(matchOneOffExec)).when(computer).getOneOffExecutors();
 
-        verify(matchExec1)
+        Jenkins jenkinsMock = mock(Jenkins.class);
+        when(jenkinsMock.getComputers()).thenReturn(new Computer[] {computer});
+
+        try (MockedStatic<Jenkins> mockedJenkins = mockStatic(Jenkins.class)) {
+            mockedJenkins.when(Jenkins::getInstanceOrNull).thenReturn(jenkinsMock);
+            new MergeRequestBuildHandler().cancelRunningBuilds(job, 1, "feature-branch");
+        }
+
+        verify(matchExec)
                 .interrupt(eq(Result.ABORTED), any(MergeRequestBuildHandler.SupersededByMergeRequestUpdate.class));
-        verify(matchExec2)
+        verify(matchOneOffExec)
                 .interrupt(eq(Result.ABORTED), any(MergeRequestBuildHandler.SupersededByMergeRequestUpdate.class));
         verify(otherBranchExec, never()).interrupt(any(), any());
         verify(otherProjectExec, never()).interrupt(any(), any());
+        verify(finishedExec, never()).interrupt(any(), any());
+        verify(manualExec, never()).interrupt(any(), any());
+        verify(otherJobExec, never()).interrupt(any(), any());
+        verify(job, never()).getBuilds();
     }
 
-    private static Run<?, ?> runningBuildWithCause(Executor executor, int sourceProjectId, String sourceBranch) {
-        Run<?, ?> run = mock(Run.class);
+    private static AbstractBuild<?, ?> runningBuildWithCause(
+            Job<?, ?> parent, int sourceProjectId, String sourceBranch) {
+        AbstractBuild<?, ?> run = mock(AbstractBuild.class);
+        doReturn(parent).when(run).getParent();
         when(run.isBuilding()).thenReturn(true);
-        if (executor != null) {
-            when(run.getExecutor()).thenReturn(executor);
-        }
 
         CauseData causeData = mock(CauseData.class);
         when(causeData.getSourceProjectId()).thenReturn(sourceProjectId);
