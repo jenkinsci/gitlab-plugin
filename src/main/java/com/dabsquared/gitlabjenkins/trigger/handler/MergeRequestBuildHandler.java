@@ -10,12 +10,13 @@ import com.dabsquared.gitlabjenkins.publisher.GitLabCommitStatusPublisher;
 import com.dabsquared.gitlabjenkins.util.LoggerUtil;
 import hudson.model.AbstractProject;
 import hudson.model.Cause;
+import hudson.model.Computer;
 import hudson.model.Executor;
 import hudson.model.Job;
 import hudson.model.Queue;
 import hudson.model.Result;
 import hudson.model.Run;
-import java.util.Objects;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import jenkins.model.CauseOfInterruption;
@@ -29,9 +30,13 @@ public class MergeRequestBuildHandler {
     private static final Logger LOGGER = Logger.getLogger(MergeRequestBuildHandler.class.getName());
 
     public void cancelPendingBuilds(Job<?, ?> job, Integer projectId, String branch) {
-        Queue queue = Objects.requireNonNull(Jenkins.getInstance()).getQueue();
+        Jenkins jenkins = Jenkins.getInstanceOrNull();
+        if (jenkins == null) {
+            return;
+        }
+        Queue queue = jenkins.getQueue();
         for (Queue.Item item : queue.getItems()) {
-            if (!job.getName().equals(item.task.getName())) {
+            if (!job.equals(item.task)) {
                 continue;
             }
             GitLabWebHookCause queueItemGitLabWebHookCause = getGitLabWebHookCauseData(item);
@@ -55,7 +60,23 @@ public class MergeRequestBuildHandler {
      * and the user has opted in via {@code cancelRunningBuildsOnUpdate}.
      */
     public void cancelRunningBuilds(Job<?, ?> job, Integer projectId, String sourceBranch) {
-        for (Run<?, ?> build : job.getBuilds()) {
+        Jenkins jenkins = Jenkins.getInstanceOrNull();
+        if (jenkins == null) {
+            return;
+        }
+        for (Computer computer : jenkins.getComputers()) {
+            cancelRunningBuildsOnExecutors(computer.getExecutors(), job, projectId, sourceBranch);
+            cancelRunningBuildsOnExecutors(computer.getOneOffExecutors(), job, projectId, sourceBranch);
+        }
+    }
+
+    private void cancelRunningBuildsOnExecutors(
+            List<? extends Executor> executors, Job<?, ?> job, Integer projectId, String sourceBranch) {
+        for (Executor executor : executors) {
+            Queue.Executable executable = executor.getCurrentExecutable();
+            if (!(executable instanceof Run<?, ?> build) || !job.equals(build.getParent())) {
+                continue;
+            }
             if (!build.isBuilding()) {
                 continue;
             }
@@ -70,16 +91,12 @@ public class MergeRequestBuildHandler {
             if (!sourceBranch.equals(causeData.getSourceBranch())) {
                 continue;
             }
-            stopBuild(build, job.getName(), sourceBranch);
+            stopBuild(build, executor, job.getName(), sourceBranch);
             setCommitStatusCancelledIfNecessary(causeData, job);
         }
     }
 
-    private void stopBuild(Run<?, ?> build, String jobName, String sourceBranch) {
-        Executor executor = build.getExecutor();
-        if (executor == null) {
-            return;
-        }
+    private void stopBuild(Run<?, ?> build, Executor executor, String jobName, String sourceBranch) {
         try {
             LOGGER.log(
                     Level.INFO,
@@ -130,8 +147,17 @@ public class MergeRequestBuildHandler {
         if (StringUtils.isBlank(buildName)) {
             return;
         }
+        GitLabConnectionProperty connectionProperty = job.getProperty(GitLabConnectionProperty.class);
+        if (connectionProperty == null) {
+            LOGGER.log(Level.WARNING, "GitLabConnectionProperty is null");
+            return;
+        }
+        GitLabClient client = connectionProperty.getClient();
+        if (client == null) {
+            LOGGER.log(Level.WARNING, "GitLabClient is null");
+            return;
+        }
         String targetUrl = DisplayURLProvider.get().getJobURL(job);
-        GitLabClient client = job.getProperty(GitLabConnectionProperty.class).getClient();
         String ref = StringUtils.removeStart(causeData.getSourceBranch(), "refs/tags/");
         try {
             client.changeBuildStatus(
@@ -143,7 +169,7 @@ public class MergeRequestBuildHandler {
                     targetUrl,
                     BuildState.canceled.name());
         } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Failed to set build state to pending", e);
+            LOGGER.log(Level.SEVERE, "Failed to set build state to canceled", e);
         }
     }
 
