@@ -101,6 +101,7 @@ public class GitLabCommitStatusStep extends Step {
         @Override
         public boolean start() throws Exception {
             final String name = StringUtils.isEmpty(step.name) ? "jenkins" : step.name;
+            PendingBuildsAction action = getContext().get(PendingBuildsAction.class);
             body = getContext()
                     .newBodyInvoker()
                     .withCallback(new BodyExecutionCallback() {
@@ -114,7 +115,6 @@ public class GitLabCommitStatusStep extends Step {
                                     step.builds,
                                     step.connection,
                                     step.attachStatusToMergeRequestPipeline);
-                            PendingBuildsAction action = run.getAction(PendingBuildsAction.class);
                             if (action != null) {
                                 action.startBuild(name);
                             }

@@ -91,7 +91,7 @@ public class UpdateGitLabCommitStatusStep extends Step {
             final String name = StringUtils.isEmpty(step.name) ? "jenkins" : step.name;
             CommitStatusUpdater.updateCommitStatus(
                     run, getTaskListener(), step.state, name, step.attachStatusToMergeRequestPipeline);
-            PendingBuildsAction action = run.getAction(PendingBuildsAction.class);
+            PendingBuildsAction action = getContext().get(PendingBuildsAction.class);
             if (action != null) {
                 action.startBuild(name);
             }
