@@ -79,6 +79,7 @@ public class GitLabBuildsStep extends Step {
         private final transient GitLabBuildsStep step;
 
         private BodyExecution body;
+        private PendingBuildsAction action;
 
         GitLabBuildStepExecution(StepContext context, GitLabBuildsStep step) throws Exception {
             super(context);
@@ -88,8 +89,10 @@ public class GitLabBuildsStep extends Step {
 
         @Override
         public boolean start() throws Exception {
+            action = new PendingBuildsAction(new ArrayList<>(step.builds));
             body = getContext()
                     .newBodyInvoker()
+                    .withContext(action)
                     .withCallback(new BodyExecutionCallback() {
                         @Override
                         public void onStart(StepContext context) {
@@ -101,12 +104,10 @@ public class GitLabBuildsStep extends Step {
                                         name,
                                         step.attachStatusToMergeRequestPipeline);
                             }
-                            run.addAction(new PendingBuildsAction(new ArrayList<>(step.builds)));
                         }
 
                         @Override
                         public void onSuccess(StepContext context, Object result) {
-                            PendingBuildsAction action = run.getAction(PendingBuildsAction.class);
                             if (action != null && !action.getBuilds().isEmpty()) {
                                 TaskListener taskListener = getTaskListener(context);
                                 if (taskListener != null) {
@@ -121,7 +122,6 @@ public class GitLabBuildsStep extends Step {
 
                         @Override
                         public void onFailure(StepContext context, Throwable t) {
-                            PendingBuildsAction action = run.getAction(PendingBuildsAction.class);
                             if (action != null) {
                                 BuildState state =
                                         t instanceof FlowInterruptedException ? BuildState.canceled : BuildState.failed;
@@ -145,7 +145,6 @@ public class GitLabBuildsStep extends Step {
         public void stop(@NonNull Throwable cause) throws Exception {
             // should be no need to do anything special (but verify in JENKINS-26148)
             if (body != null) {
-                PendingBuildsAction action = run.getAction(PendingBuildsAction.class);
                 if (action != null) {
                     for (String name : action.getBuilds()) {
                         CommitStatusUpdater.updateCommitStatus(
