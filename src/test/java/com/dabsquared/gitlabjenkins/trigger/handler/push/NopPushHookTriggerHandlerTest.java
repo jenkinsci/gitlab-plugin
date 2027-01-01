@@ -1,0 +1,52 @@
+package com.dabsquared.gitlabjenkins.trigger.handler.push;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+
+import com.dabsquared.gitlabjenkins.gitlab.hook.model.PushHook;
+import com.dabsquared.gitlabjenkins.testing.TestLogHandler;
+import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilter;
+import com.dabsquared.gitlabjenkins.trigger.filter.MergeRequestLabelFilter;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
+import hudson.model.Job;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.Test;
+
+class NopPushHookTriggerHandlerTest {
+
+    @Test
+    void handle_logsCorrelatedDisabledDiagnostic() {
+        Logger logger = Logger.getLogger(NopPushHookTriggerHandler.class.getName());
+        TestLogHandler logHandler = new TestLogHandler();
+        Level previousLevel = logger.getLevel();
+        WebhookDiagnosticContext context = WebhookDiagnosticContext.create();
+
+        logger.setLevel(Level.FINEST);
+        logger.addHandler(logHandler);
+
+        try {
+            new NopPushHookTriggerHandler()
+                    .handle(
+                            mock(Job.class),
+                            mock(PushHook.class),
+                            false,
+                            mock(BranchFilter.class),
+                            mock(MergeRequestLabelFilter.class),
+                            context);
+
+            assertEquals(1, logHandler.getRecords().size());
+
+            LogRecord record = logHandler.getRecords().get(0);
+            assertEquals(Level.FINEST, record.getLevel());
+            assertEquals("Webhook [id={0}] {1}", record.getMessage());
+            assertArrayEquals(
+                    new Object[] {context.getCorrelationId(), "push trigger disabled"}, record.getParameters());
+        } finally {
+            logger.removeHandler(logHandler);
+            logger.setLevel(previousLevel);
+        }
+    }
+}

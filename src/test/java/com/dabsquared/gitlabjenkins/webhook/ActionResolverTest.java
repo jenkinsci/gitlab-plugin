@@ -2,9 +2,12 @@ package com.dabsquared.gitlabjenkins.webhook;
 
 import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
+import com.dabsquared.gitlabjenkins.testing.TestLogHandler;
 import com.dabsquared.gitlabjenkins.webhook.ActionResolver.NoopAction;
 import com.dabsquared.gitlabjenkins.webhook.build.MergeRequestBuildAction;
 import com.dabsquared.gitlabjenkins.webhook.build.NoteBuildAction;
@@ -19,8 +22,14 @@ import hudson.security.ACLContext;
 import hudson.security.AccessDeniedException3;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import jenkins.model.Jenkins;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -274,12 +283,97 @@ class ActionResolverTest {
         assertThat(resolvedAction, instanceOf(NoopAction.class));
     }
 
+    @Test
+    void postMissingProjectPath_logsCorrelatedDiagnostic() {
+        when(request.getRestOfPath()).thenReturn("");
+        when(request.getMethod()).thenReturn("POST");
+
+        assertFailureLogsDiagnostic("project path missing from webhook request");
+    }
+
+    @Test
+    void postRequestBodyReadFailure_logsCorrelatedDiagnostic() throws Exception {
+        String projectName = "postRequestBodyReadFailure";
+        jenkins.createFreeStyleProject(projectName);
+        when(request.getRestOfPath()).thenReturn(projectName);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getHeader("X-Gitlab-Event")).thenReturn("Push Hook");
+        when(request.getInputStream()).thenReturn(new FailingServletInputStream());
+
+        assertFailureLogsDiagnostic("request body reading failed");
+    }
+
+    @Test
+    void postMalformedJson_logsCorrelatedDiagnostic() throws Exception {
+        String projectName = "postMalformedJson";
+        jenkins.createFreeStyleProject(projectName);
+        when(request.getRestOfPath()).thenReturn(projectName);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getHeader("X-Gitlab-Event")).thenReturn("Push Hook");
+        when(request.getInputStream())
+                .thenReturn(
+                        new ResourceServletInputStream(new ByteArrayInputStream("{".getBytes(StandardCharsets.UTF_8))));
+
+        assertFailureLogsDiagnostic("webhook action construction failed");
+    }
+
+    private void assertFailureLogsDiagnostic(String expectedMessage) {
+        Logger logger = Logger.getLogger(ActionResolver.class.getName());
+        Level previousLevel = logger.getLevel();
+        TestLogHandler logHandler = new TestLogHandler();
+
+        logger.setLevel(Level.FINEST);
+        logger.addHandler(logHandler);
+
+        try {
+            assertThrows(RuntimeException.class, () -> new ActionResolver().resolve(request));
+
+            LogRecord receivedRecord = logHandler.getRecords().stream()
+                    .filter(record -> "Webhook [id={0}] {1}".equals(record.getMessage())
+                            && record.getParameters() != null
+                            && record.getParameters().length == 2
+                            && "received".equals(record.getParameters()[1]))
+                    .findFirst()
+                    .orElse(null);
+
+            assertNotNull(receivedRecord, "Expected webhook received diagnostic was not logged");
+
+            String receivedCorrelationId = (String) receivedRecord.getParameters()[0];
+            assertEquals(
+                    receivedCorrelationId,
+                    UUID.fromString(receivedCorrelationId).toString());
+
+            LogRecord failureRecord = logHandler.getRecords().stream()
+                    .filter(record -> record.getLevel().equals(Level.FINEST)
+                            && "Webhook [id={0}] {1}".equals(record.getMessage())
+                            && record.getParameters() != null
+                            && record.getParameters().length == 2
+                            && expectedMessage.equals(record.getParameters()[1]))
+                    .findFirst()
+                    .orElse(null);
+
+            assertNotNull(failureRecord, "Expected correlated failure diagnostic was not logged");
+
+            assertEquals(
+                    receivedCorrelationId,
+                    failureRecord.getParameters()[0],
+                    "Failure diagnostic must use the original webhook correlation ID");
+        } finally {
+            logger.removeHandler(logHandler);
+            logger.setLevel(previousLevel);
+        }
+    }
+
     private static class ResourceServletInputStream extends ServletInputStream {
 
         private final InputStream input;
 
         private ResourceServletInputStream(String classResourceName) {
             this.input = getClass().getResourceAsStream(classResourceName);
+        }
+
+        private ResourceServletInputStream(InputStream input) {
+            this.input = input;
         }
 
         @Override
@@ -295,6 +389,27 @@ class ActionResolverTest {
         @Override
         public boolean isFinished() {
             return true;
+        }
+
+        @Override
+        public void setReadListener(ReadListener var1) {}
+    }
+
+    private static class FailingServletInputStream extends ServletInputStream {
+
+        @Override
+        public int read() throws IOException {
+            throw new IOException("Simulated request body read failure");
+        }
+
+        @Override
+        public boolean isReady() {
+            return true;
+        }
+
+        @Override
+        public boolean isFinished() {
+            return false;
         }
 
         @Override

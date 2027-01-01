@@ -8,6 +8,7 @@ import com.dabsquared.gitlabjenkins.connection.GitLabConnectionConfig;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.Project;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.PushHook;
 import com.dabsquared.gitlabjenkins.util.JsonUtil;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import hudson.model.Item;
 import hudson.model.Job;
@@ -40,6 +41,11 @@ public class PushBuildAction extends BuildWebHookAction {
     private final String secretToken;
 
     public PushBuildAction(Item project, String json, String secretToken) {
+        this(project, json, secretToken, null);
+    }
+
+    public PushBuildAction(Item project, String json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
+        super(diagnosticContext);
         LOGGER.log(Level.FINE, "Push: {0}", toPrettyPrint(json));
         this.project = project;
         this.pushHook = JsonUtil.read(json, PushHook.class);
@@ -55,6 +61,12 @@ public class PushBuildAction extends BuildWebHookAction {
      * @param secretToken Secret Token
      */
     public PushBuildAction(Item project, JsonNode json, String secretToken) {
+        this(project, json, secretToken, null);
+    }
+
+    public PushBuildAction(
+            Item project, JsonNode json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
+        super(diagnosticContext);
         LOGGER.log(Level.FINE, "Push: {0}", toPrettyPrint(json));
         this.project = project;
         this.pushHook = JsonUtil.read(json, PushHook.class);
@@ -82,23 +94,28 @@ public class PushBuildAction extends BuildWebHookAction {
 
     public void execute() {
         if (pushHook.getRepository() != null && pushHook.getRepository().getUrl() == null) {
+            logDiagnostic("webhook processing stopped: repository URL is missing");
             LOGGER.log(Level.WARNING, "No repository url found.");
             return;
         }
 
         if (project instanceof Job<?, ?>) {
-            ACL.impersonate(ACL.SYSTEM, new TriggerNotifier(project, secretToken, Jenkins.getAuthentication()) {
-                @Override
-                protected void performOnPost(GitLabPushTrigger trigger) {
-                    trigger.onPost(pushHook);
-                }
-            });
+            ACL.impersonate(
+                    ACL.SYSTEM,
+                    new TriggerNotifier(project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
+                        @Override
+                        protected void performOnPost(GitLabPushTrigger trigger) {
+                            trigger.onPost(pushHook, diagnosticContext);
+                        }
+                    });
             throw HttpResponses.ok();
         }
         if (project instanceof SCMSourceOwner) {
+            logDiagnostic("SCM source owner notification processing started");
             ACL.impersonate(ACL.SYSTEM, new SCMSourceOwnerNotifier(Jenkins.getAuthentication()));
             throw HttpResponses.ok();
         }
+        logDiagnostic("webhook rejected: push hook is not supported for this project");
         throw HttpResponses.errorWithoutStack(409, "Push Hook is not supported for this project");
     }
 
@@ -115,13 +132,16 @@ public class PushBuildAction extends BuildWebHookAction {
                     try {
                         if (new URIish(gitSCMSource.getRemote()).equals(new URIish(gitSCMSource.getRemote()))) {
                             if (SCMTrait.find(gitSCMSource.getTraits(), IgnoreOnPushNotificationTrait.class) == null) {
+                                logDiagnostic("SCM source notification requested");
                                 LOGGER.log(
                                         Level.FINE,
                                         "Notify scmSourceOwner {0} about changes for {1}",
                                         toArray(project.getName(), gitSCMSource.getRemote()));
                                 checkPermission(Item.BUILD);
                                 ((SCMSourceOwner) project).onSCMSourceUpdated(scmSource);
+                                logDiagnostic("SCM source notification completed successfully");
                             } else {
+                                logDiagnostic("SCM source notification skipped: ignore-on-push trait is configured");
                                 LOGGER.log(
                                         Level.FINE,
                                         "Ignore on push notification for scmSourceOwner {0} about changes for {1}",
@@ -141,17 +161,26 @@ public class PushBuildAction extends BuildWebHookAction {
             if (gitlabConfig != null) {
                 if (gitlabConfig.isUseAuthenticatedEndpoint()) {
                     if (!project.getACL().hasPermission(authentication, permission)) {
+                        logDiagnostic("SCM source notification rejected: required permission denied");
                         String message = "%s is missing the %s/%s permission"
                                 .formatted(authentication.getName(), permission.group.title, permission.name);
-                        LOGGER.finest("Unauthorized, cannot start indexing on SCMSourceOwner object");
                         throw HttpResponses.errorWithoutStack(403, message);
                     }
                 }
             } else {
+                logDiagnostic("SCM source notification failed: GitLab plugin configuration unavailable");
                 String message = "GitLab plugin configuration is not supposed to be null";
                 LOGGER.log(Level.WARNING, message);
                 throw HttpResponses.errorWithoutStack(500, message);
             }
+        }
+    }
+
+    private void logDiagnostic(String message) {
+        if (diagnosticContext != null) {
+            diagnosticContext.log(LOGGER, Level.FINEST, message);
+        } else {
+            LOGGER.log(Level.FINEST, message);
         }
     }
 }

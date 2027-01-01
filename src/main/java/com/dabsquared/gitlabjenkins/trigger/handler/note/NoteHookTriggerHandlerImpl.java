@@ -11,9 +11,11 @@ import com.dabsquared.gitlabjenkins.trigger.exception.NoRevisionToBuildException
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilter;
 import com.dabsquared.gitlabjenkins.trigger.filter.MergeRequestLabelFilter;
 import com.dabsquared.gitlabjenkins.trigger.handler.AbstractWebHookTriggerHandler;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.model.Job;
 import hudson.plugins.git.GitSCM;
 import hudson.plugins.git.RevisionParameterAction;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -38,8 +40,20 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
             boolean ciSkip,
             BranchFilter branchFilter,
             MergeRequestLabelFilter mergeRequestLabelFilter) {
-        if (isValidTriggerPhrase(hook.getObjectAttributes().getNote())) {
-            super.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
+        handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, null);
+    }
+
+    @Override
+    public void handle(
+            Job<?, ?> job,
+            NoteHook hook,
+            boolean ciSkip,
+            BranchFilter branchFilter,
+            MergeRequestLabelFilter mergeRequestLabelFilter,
+            WebhookDiagnosticContext diagnosticContext) {
+        if (isValidTriggerPhrase(hook.getObjectAttributes().getNote(), diagnosticContext)) {
+            super.handleWithDiagnosticContext(
+                    job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
         }
     }
 
@@ -141,11 +155,30 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
         }
     }
 
-    private boolean isValidTriggerPhrase(String note) {
+    private boolean isValidTriggerPhrase(String note, WebhookDiagnosticContext diagnosticContext) {
         if (StringUtils.isEmpty(this.noteRegex)) {
+            logDiagnostic(diagnosticContext, "webhook rejected: no trigger phrase pattern configured");
             return false;
         }
+
         final Pattern pattern = Pattern.compile(this.noteRegex);
-        return pattern.matcher(note).matches();
+        boolean matches = pattern.matcher(note).matches();
+
+        if (matches) {
+            logDiagnostic(diagnosticContext, "note matched the configured trigger phrase pattern");
+        } else {
+            logDiagnostic(
+                    diagnosticContext, "webhook rejected: note does not match the configured trigger phrase pattern");
+        }
+
+        return matches;
+    }
+
+    private void logDiagnostic(WebhookDiagnosticContext diagnosticContext, String message) {
+        if (diagnosticContext != null) {
+            diagnosticContext.log(LOGGER, Level.FINEST, message);
+        } else {
+            LOGGER.log(Level.FINEST, message);
+        }
     }
 }

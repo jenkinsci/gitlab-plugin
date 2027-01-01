@@ -3,6 +3,7 @@ package com.dabsquared.gitlabjenkins.webhook.build;
 import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.connection.GitLabConnectionConfig;
 import com.dabsquared.gitlabjenkins.webhook.WebHookAction;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.model.Item;
 import hudson.model.Job;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Objects;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import jenkins.model.Jenkins;
 import org.acegisecurity.Authentication;
@@ -24,6 +26,16 @@ import org.kohsuke.stapler.StaplerResponse2;
 abstract class BuildWebHookAction implements WebHookAction {
 
     private static final Logger LOGGER = Logger.getLogger(BuildWebHookAction.class.getName());
+
+    protected final WebhookDiagnosticContext diagnosticContext;
+
+    protected BuildWebHookAction() {
+        this(null);
+    }
+
+    protected BuildWebHookAction(WebhookDiagnosticContext diagnosticContext) {
+        this.diagnosticContext = diagnosticContext;
+    }
 
     abstract void processForCompatibility();
 
@@ -39,13 +51,21 @@ abstract class BuildWebHookAction implements WebHookAction {
         private final Item project;
         private final byte[] hashedSecretToken;
         private final Authentication authentication;
+        private final WebhookDiagnosticContext diagnosticContext;
 
         public TriggerNotifier(Item project, String secretToken, Authentication authentication) {
+            this(project, secretToken, authentication, null);
+        }
+
+        public TriggerNotifier(
+                Item project,
+                String secretToken,
+                Authentication authentication,
+                WebhookDiagnosticContext diagnosticContext) {
             this.project = project;
-            /* secretToken may be null, but we want constant time comparison of tokens */
-            /* Remember secretToken was passed as null, then handle it as non-matchinng later */
             this.hashedSecretToken = secretToken != null ? hashedBytes(secretToken) : null;
             this.authentication = authentication;
+            this.diagnosticContext = diagnosticContext;
         }
 
         @NonNull
@@ -59,33 +79,45 @@ abstract class BuildWebHookAction implements WebHookAction {
             }
         }
 
-        /* Constant time comparison of token argument and secretToken that was
-         * passed to the constructor. If a null secretToken was passed to the
-         * constructor, this method must still perform constant time comparison.
-         */
         private boolean tokenMatches(@NonNull String token) {
             byte[] tokenBytes = hashedBytes(token);
             if (hashedSecretToken != null) {
                 return MessageDigest.isEqual(tokenBytes, hashedSecretToken);
             }
 
-            // assure the isEqual comparison compares same number of bytes
             byte[] secretTokenBytes = tokenBytes.clone();
-            // change last byte to assure the isEqual comparison will not match
             secretTokenBytes[secretTokenBytes.length - 1] ^= 1 << 3;
             return MessageDigest.isEqual(tokenBytes, secretTokenBytes);
         }
 
         public void run() {
-            GitLabPushTrigger trigger = GitLabPushTrigger.getFromJob((Job<?, ?>) project);
-            if (trigger != null) {
-                if (StringUtils.isEmpty(trigger.getSecretToken())) {
-                    checkPermission(Item.BUILD, project);
-                } else if (!tokenMatches(trigger.getSecretToken())) {
-                    throw HttpResponses.errorWithoutStack(401, "Invalid token");
-                }
-                performOnPost(trigger);
+            if (diagnosticContext != null) {
+                diagnosticContext.log(LOGGER, Level.FINEST, "looking up configured trigger");
             }
+
+            GitLabPushTrigger trigger = GitLabPushTrigger.getFromJob((Job<?, ?>) project);
+
+            if (trigger == null) {
+                if (diagnosticContext != null) {
+                    diagnosticContext.log(LOGGER, Level.FINEST, "no configured GitLab trigger found");
+                }
+                return;
+            }
+
+            if (diagnosticContext != null) {
+                diagnosticContext.log(LOGGER, Level.FINEST, "configured trigger found");
+            }
+
+            if (StringUtils.isEmpty(trigger.getSecretToken())) {
+                checkPermission(Item.BUILD, project);
+            } else if (!tokenMatches(trigger.getSecretToken())) {
+                if (diagnosticContext != null) {
+                    diagnosticContext.log(LOGGER, Level.FINEST, "authentication failed: invalid token");
+                }
+                throw HttpResponses.errorWithoutStack(401, "Invalid token");
+            }
+
+            performOnPost(trigger);
         }
 
         private void checkPermission(Permission permission, Item project) {
@@ -93,9 +125,12 @@ abstract class BuildWebHookAction implements WebHookAction {
                             Objects.requireNonNull(Jenkins.get().getDescriptor(GitLabConnectionConfig.class)))
                     .isUseAuthenticatedEndpoint()) {
                 if (!project.getACL().hasPermission(authentication, permission)) {
+                    if (diagnosticContext != null) {
+                        diagnosticContext.log(LOGGER, Level.FINEST, "authorization failed: required permission denied");
+                    }
+
                     String message = "%s is missing the %s/%s permission"
                             .formatted(authentication.getName(), permission.group.title, permission.name);
-                    LOGGER.finest("Unauthorized (Did you forget to add API Token to the web hook ?)");
                     throw HttpResponses.errorWithoutStack(403, message);
                 }
             }

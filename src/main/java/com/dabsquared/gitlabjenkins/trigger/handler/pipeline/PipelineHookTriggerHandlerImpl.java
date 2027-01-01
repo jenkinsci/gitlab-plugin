@@ -16,6 +16,7 @@ import com.dabsquared.gitlabjenkins.trigger.filter.MergeRequestLabelFilter;
 import com.dabsquared.gitlabjenkins.trigger.handler.AbstractWebHookTriggerHandler;
 import com.dabsquared.gitlabjenkins.util.BuildUtil;
 import com.dabsquared.gitlabjenkins.util.LoggerUtil;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.model.Job;
 import hudson.model.Run;
 import hudson.plugins.git.GitSCM;
@@ -46,25 +47,47 @@ class PipelineHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<Pipel
             boolean ciSkip,
             BranchFilter branchFilter,
             MergeRequestLabelFilter mergeRequestLabelFilter) {
+        handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, null);
+    }
+
+    @Override
+    public void handle(
+            Job<?, ?> job,
+            PipelineHook hook,
+            boolean ciSkip,
+            BranchFilter branchFilter,
+            MergeRequestLabelFilter mergeRequestLabelFilter,
+            WebhookDiagnosticContext diagnosticContext) {
+
         PipelineEventObjectAttributes objectAttributes = hook.getObjectAttributes();
+
         try {
             GitLabConnectionProperty property = job.getProperty(GitLabConnectionProperty.class);
-            if (property != null && property.getClient() != null) {
-                GitLabClient client = property.getClient();
+            GitLabClient client = property != null ? property.getClient() : null;
+
+            if (client != null) {
 
                 // Resolve project ID
                 if (hook.getProject() != null && hook.getProject().getPathWithNamespace() != null) {
                     try {
+                        logDiagnostic(diagnosticContext, "requesting GitLab project lookup");
+
                         com.dabsquared.gitlabjenkins.gitlab.api.model.Project projectForName =
                                 client.getProject(hook.getProject().getPathWithNamespace());
+
                         hook.setProjectId(projectForName.getId());
                         hook.getProject().setId(projectForName.getId());
+
+                        logDiagnostic(diagnosticContext, "GitLab project lookup completed");
                     } catch (Exception e) {
+                        logDiagnostic(diagnosticContext, "GitLab project lookup failed");
                         LOGGER.log(
                                 Level.WARNING,
                                 "Failed to communicate with gitlab server to determine project id: " + e.getMessage(),
                                 e);
                     }
+                } else {
+                    logDiagnostic(diagnosticContext, "GitLab project lookup skipped: project path unavailable");
                 }
 
                 // The payload only carries a merge request for MR pipelines; otherwise resolve it from the commit
@@ -76,54 +99,105 @@ class PipelineHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<Pipel
                         String projectPath = hook.getProjectId() != null
                                 ? hook.getProjectId().toString()
                                 : (hook.getProject() != null ? hook.getProject().getPathWithNamespace() : null);
+
                         if (projectPath != null) {
+                            logDiagnostic(diagnosticContext, "requesting GitLab merge request lookup");
+
                             List<MergeRequest> mergeRequests =
                                     client.getCommitMergeRequests(projectPath, objectAttributes.getSha());
+
                             if (mergeRequests != null && !mergeRequests.isEmpty()) {
                                 MergeRequest resolved = mergeRequests.get(0);
                                 hook.setMergeRequest(toObjectAttributes(resolved));
+
+                                logDiagnostic(diagnosticContext, "GitLab merge request lookup found a match");
+
                                 LOGGER.log(Level.FINE, "Resolved merge request IID {0} for commit {1}", new Object[] {
                                     resolved.getIid(), objectAttributes.getSha()
                                 });
+                            } else {
+                                logDiagnostic(diagnosticContext, "GitLab merge request lookup found no match");
                             }
+                        } else {
+                            logDiagnostic(
+                                    diagnosticContext,
+                                    "GitLab merge request lookup skipped: project identifier unavailable");
                         }
                     } catch (Exception e) {
+                        logDiagnostic(diagnosticContext, "GitLab merge request lookup failed");
                         LOGGER.log(
                                 Level.WARNING,
                                 "Failed to look up merge request for commit " + objectAttributes.getSha() + ": "
                                         + e.getMessage(),
                                 e);
                     }
+                } else if (hook.getMergeRequest() != null) {
+                    logDiagnostic(
+                            diagnosticContext,
+                            "GitLab merge request lookup skipped: merge request already present in webhook");
+                } else {
+                    logDiagnostic(
+                            diagnosticContext,
+                            "GitLab merge request lookup skipped: pipeline attributes do not meet lookup conditions");
                 }
+            } else {
+                logDiagnostic(diagnosticContext, "GitLab API lookups skipped: connection or client unavailable");
             }
         } catch (WebApplicationException e) {
+            logDiagnostic(diagnosticContext, "GitLab communication failed during pipeline processing");
             LOGGER.log(Level.WARNING, "Failed to communicate with gitlab server: " + e.getMessage(), e);
         }
-        if (objectAttributes != null
-                && allowedStates.contains(objectAttributes.getStatus())
-                && !isLastAlreadyBuild(job, hook)) {
-            if (ciSkip && isCiSkip(hook)) {
-                LOGGER.log(Level.INFO, "Skipping due to ci-skip.");
-                return;
-            }
-            // we do not call super here, since we do not want the status to be changed
-            // in case of pipeline events that could lead to a deadlock
-            String sourceBranch = getSourceBranch(hook);
-            String targetBranch = getTargetBranch(hook);
-            if (branchFilter.isBranchAllowed(sourceBranch, targetBranch)) {
-                LOGGER.log(
-                        Level.INFO, "{0} triggered for {1}.", LoggerUtil.toArray(job.getFullName(), getTriggerType()));
 
-                super.scheduleBuild(job, createActions(job, hook));
-            } else {
-                LOGGER.log(Level.INFO, "branch {0} is not allowed", sourceBranch + " or " + targetBranch);
-            }
+        if (objectAttributes == null) {
+            logDiagnostic(diagnosticContext, "webhook rejected: pipeline object attributes are missing");
+            return;
+        }
+
+        if (!allowedStates.contains(objectAttributes.getStatus())) {
+            logDiagnostic(diagnosticContext, "webhook rejected: pipeline status is not allowed");
+            return;
+        }
+
+        if (isLastAlreadyBuild(job, hook)) {
+            logDiagnostic(diagnosticContext, "webhook rejected: pipeline commit has already been built");
+            return;
+        }
+
+        if (ciSkip && isCiSkip(hook)) {
+            logDiagnostic(diagnosticContext, "webhook rejected: CI skip detected");
+            LOGGER.log(Level.INFO, "Skipping due to ci-skip.");
+            return;
+        }
+
+        // We do not call super here, since we do not want the status to be changed
+        // in case of pipeline events that could lead to a deadlock.
+        String sourceBranch = getSourceBranch(hook);
+        String targetBranch = getTargetBranch(hook);
+
+        if (branchFilter.isBranchAllowed(sourceBranch, targetBranch)) {
+            LOGGER.log(Level.INFO, "{0} triggered for {1}.", LoggerUtil.toArray(job.getFullName(), getTriggerType()));
+
+            logDiagnostic(diagnosticContext, "branch filter accepted pipeline event");
+            logDiagnostic(diagnosticContext, "requesting Jenkins build scheduling");
+
+            super.scheduleBuild(job, createActions(job, hook));
+        } else {
+            logDiagnostic(diagnosticContext, "webhook rejected: branch filter did not allow the branches");
+            LOGGER.log(Level.INFO, "branch {0} is not allowed", sourceBranch + " or " + targetBranch);
+        }
+    }
+
+    private void logDiagnostic(WebhookDiagnosticContext diagnosticContext, String message) {
+        if (diagnosticContext != null) {
+            diagnosticContext.log(LOGGER, Level.FINEST, message);
+        } else {
+            LOGGER.log(Level.FINEST, message);
         }
     }
 
     @Override
     protected boolean isCiSkip(PipelineHook hook) {
-        // we don't get a commit message or suchlike that could contain ci-skip
+        // We don't get a commit message or suchlike that could contain ci-skip
         return false;
     }
 

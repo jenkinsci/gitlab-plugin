@@ -12,6 +12,7 @@ import com.dabsquared.gitlabjenkins.trigger.exception.NoRevisionToBuildException
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilter;
 import com.dabsquared.gitlabjenkins.trigger.filter.MergeRequestLabelFilter;
 import com.dabsquared.gitlabjenkins.util.LoggerUtil;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.model.Action;
 import hudson.model.CauseAction;
 import hudson.model.Job;
@@ -46,22 +47,51 @@ public abstract class AbstractWebHookTriggerHandler<H extends WebHook> implement
             boolean ciSkip,
             BranchFilter branchFilter,
             MergeRequestLabelFilter mergeRequestLabelFilter) {
+
+        handleWithDiagnosticContext(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, null);
+    }
+
+    protected void handleWithDiagnosticContext(
+            Job<?, ?> job,
+            H hook,
+            boolean ciSkip,
+            BranchFilter branchFilter,
+            MergeRequestLabelFilter mergeRequestLabelFilter,
+            WebhookDiagnosticContext diagnosticContext) {
+
         if (ciSkip && isCiSkip(hook)) {
+            logDiagnostic(diagnosticContext, "webhook rejected: CI skip detected");
             LOGGER.log(Level.INFO, "Skipping due to ci-skip.");
             return;
         }
 
         String sourceBranch = getSourceBranch(hook);
         String targetBranch = getTargetBranch(hook);
+
         if (branchFilter.isBranchAllowed(sourceBranch, targetBranch)) {
+            logDiagnostic(diagnosticContext, "branch filter accepted webhook");
+
             LOGGER.log(Level.INFO, "{0} triggered for {1}.", LoggerUtil.toArray(job.getFullName(), getTriggerType()));
+
             cancelPendingBuildsIfNecessary(job, hook);
-            setCommitStatusPendingIfNecessary(job, hook);
+            setCommitStatusPendingIfNecessary(job, hook, diagnosticContext);
+
+            logDiagnostic(diagnosticContext, "requesting Jenkins build scheduling");
             scheduleBuild(job, createActions(job, hook));
         } else {
+            logDiagnostic(diagnosticContext, "webhook rejected: branch filter did not allow the branches");
+
             LOGGER.log(Level.INFO, "Source branch {0} or target branch {1} is not allowed", new Object[] {
                 sourceBranch, targetBranch
             });
+        }
+    }
+
+    private void logDiagnostic(WebhookDiagnosticContext diagnosticContext, String message) {
+        if (diagnosticContext != null) {
+            diagnosticContext.log(LOGGER, Level.FINEST, message);
+        } else {
+            LOGGER.log(Level.FINEST, message);
         }
     }
 
@@ -69,7 +99,7 @@ public abstract class AbstractWebHookTriggerHandler<H extends WebHook> implement
 
     protected abstract boolean isCiSkip(H hook);
 
-    private void setCommitStatusPendingIfNecessary(Job<?, ?> job, H hook) {
+    private void setCommitStatusPendingIfNecessary(Job<?, ?> job, H hook, WebhookDiagnosticContext diagnosticContext) {
         try {
             String buildName = MergeRequestBuildHandler.resolvePendingBuildName(job);
             if (StringUtils.isNotBlank(buildName)) {
@@ -81,6 +111,9 @@ public abstract class AbstractWebHookTriggerHandler<H extends WebHook> implement
                         try {
                             String ref = StringUtils.removeStart(buildStatusUpdate.getRef(), "refs/tags/");
                             String targetUrl = DisplayURLProvider.get().getJobURL(job);
+
+                            logDiagnostic(diagnosticContext, "requesting GitLab pending commit status update");
+
                             client.changeBuildStatus(
                                     buildStatusUpdate.getProjectId(),
                                     buildStatusUpdate.getSha(),
@@ -89,17 +122,30 @@ public abstract class AbstractWebHookTriggerHandler<H extends WebHook> implement
                                     buildName,
                                     targetUrl,
                                     BuildState.pending.name());
+
+                            logDiagnostic(diagnosticContext, "GitLab pending commit status update completed");
                         } catch (WebApplicationException | ProcessingException e) {
+                            logDiagnostic(diagnosticContext, "GitLab pending commit status update failed");
                             LOGGER.log(Level.SEVERE, "Failed to set build state to pending", e);
                         }
                     } else {
+                        logDiagnostic(
+                                diagnosticContext, "GitLab pending commit status update skipped: client unavailable");
                         LOGGER.log(Level.WARNING, "GitLabClient is null");
                     }
                 } else {
+                    logDiagnostic(
+                            diagnosticContext,
+                            "GitLab pending commit status update skipped: connection property unavailable");
                     LOGGER.log(Level.WARNING, "GitLabConnectionProperty is null");
                 }
+            } else {
+                logDiagnostic(
+                        diagnosticContext,
+                        "GitLab pending commit status update skipped: no pending build name configured");
             }
         } catch (NullPointerException e) {
+            logDiagnostic(diagnosticContext, "GitLab pending commit status update failed: required data unavailable");
             LOGGER.log(Level.WARNING, e.getMessage(), e);
         }
     }

@@ -2,6 +2,7 @@ package com.dabsquared.gitlabjenkins.webhook.build;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 
 import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
@@ -53,7 +54,7 @@ class PipelineBuildActionTest {
         assertThrows(
                 HttpResponses.HttpResponseException.class,
                 () -> new PipelineBuildAction(testProject, getJson("PipelineEvent.json"), null).execute(response));
-        verify(trigger).onPost(any(PipelineHook.class));
+        verify(trigger).onPost(any(PipelineHook.class), isNull());
     }
 
     @Test
@@ -62,7 +63,7 @@ class PipelineBuildActionTest {
                 HttpResponses.HttpResponseException.class,
                 () -> new PipelineBuildAction(testProject, getJson("PipelineFailureEvent.json"), null)
                         .execute(response));
-        verify(trigger).onPost(any(PipelineHook.class));
+        verify(trigger).onPost(any(PipelineHook.class), isNull());
     }
 
     private String getJson(String name) throws Exception {

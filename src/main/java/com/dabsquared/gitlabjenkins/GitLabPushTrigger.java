@@ -31,6 +31,7 @@ import com.dabsquared.gitlabjenkins.trigger.handler.pipeline.PipelineHookTrigger
 import com.dabsquared.gitlabjenkins.trigger.handler.push.PushHookTriggerHandler;
 import com.dabsquared.gitlabjenkins.trigger.label.ProjectLabelsProvider;
 import com.dabsquared.gitlabjenkins.webhook.GitLabWebHook;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.Extension;
 import hudson.Util;
@@ -549,8 +550,12 @@ public class GitLabPushTrigger extends Trigger<Job<?, ?>> implements MergeReques
         this.cancelRunningBuildsOnUpdate = cancelRunningBuildsOnUpdate;
     }
 
-    // executes when the Trigger receives a push request
+    // Executes when the Trigger receives a push request.
     public void onPost(final PushHook hook) {
+        onPost(hook, null);
+    }
+
+    public void onPost(final PushHook hook, WebhookDiagnosticContext diagnosticContext) {
         if (branchFilter == null) {
             initializeBranchFilter();
         }
@@ -560,11 +565,15 @@ public class GitLabPushTrigger extends Trigger<Job<?, ?>> implements MergeReques
         if (pushHookTriggerHandler == null) {
             initializeTriggerHandler();
         }
-        pushHookTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
+        pushHookTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
     }
 
-    // executes when the Trigger receives a merge request
+    // Executes when the Trigger receives a merge request.
     public void onPost(final MergeRequestHook hook) {
+        onPost(hook, null);
+    }
+
+    public void onPost(final MergeRequestHook hook, WebhookDiagnosticContext diagnosticContext) {
         if (branchFilter == null) {
             initializeBranchFilter();
         }
@@ -574,11 +583,16 @@ public class GitLabPushTrigger extends Trigger<Job<?, ?>> implements MergeReques
         if (mergeRequestHookTriggerHandler == null) {
             initializeTriggerHandler();
         }
-        mergeRequestHookTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
+        mergeRequestHookTriggerHandler.handle(
+                job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
     }
 
-    // executes when the Trigger receives a note request
+    // Executes when the Trigger receives a note request.
     public void onPost(final NoteHook hook) {
+        onPost(hook, null);
+    }
+
+    public void onPost(final NoteHook hook, WebhookDiagnosticContext diagnosticContext) {
         if (branchFilter == null) {
             initializeBranchFilter();
         }
@@ -588,18 +602,22 @@ public class GitLabPushTrigger extends Trigger<Job<?, ?>> implements MergeReques
         if (noteHookTriggerHandler == null) {
             initializeTriggerHandler();
         }
-        noteHookTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
+        noteHookTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
     }
 
-    // executes when the Trigger receives a pipeline event
+    // Executes when the Trigger receives a pipeline event.
     public void onPost(final PipelineHook hook) {
+        onPost(hook, null);
+    }
+
+    public void onPost(final PipelineHook hook, WebhookDiagnosticContext diagnosticContext) {
         if (branchFilter == null) {
             initializeBranchFilter();
         }
         if (pipelineTriggerHandler == null) {
             initializeTriggerHandler();
         }
-        pipelineTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
+        pipelineTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
     }
 
     private void initializeTriggerHandler() {
