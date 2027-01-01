@@ -17,7 +17,6 @@ import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.PushHook;
 import com.dabsquared.gitlabjenkins.trigger.TriggerOpenMergeRequest;
 import hudson.model.FreeStyleProject;
-import hudson.model.Item;
 import hudson.security.ACL;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;

@@ -159,7 +159,8 @@ class ActionResolverTest {
         when(request.getRestOfPath()).thenReturn(projectName);
         when(request.getMethod()).thenReturn("POST");
         when(request.getHeader("X-Gitlab-Event")).thenReturn("Merge Request Hook");
-        when(request.getInputStream()).thenReturn(new ResourceServletInputStream("ActionResolverTest_postMergeRequest.json"));
+        when(request.getInputStream())
+                .thenReturn(new ResourceServletInputStream("ActionResolverTest_postMergeRequest.json"));
 
         WebHookAction resolvedAction = new ActionResolver().resolve(request);
 
@@ -246,7 +247,8 @@ class ActionResolverTest {
         when(request.getRestOfPath()).thenReturn(projectName);
         when(request.getMethod()).thenReturn("POST");
         when(request.getHeader("X-Gitlab-Event")).thenReturn("Tag Push Hook");
-        when(request.getInputStream()).thenReturn(new ResourceServletInputStream("ActionResolverTest_postPushTag.json"));
+        when(request.getInputStream())
+                .thenReturn(new ResourceServletInputStream("ActionResolverTest_postPushTag.json"));
 
         WebHookAction resolvedAction = new ActionResolver().resolve(request);
 
@@ -260,7 +262,8 @@ class ActionResolverTest {
         when(request.getRestOfPath()).thenReturn(projectName);
         when(request.getMethod()).thenReturn("POST");
         when(request.getHeader("X-Gitlab-Event")).thenReturn(null);
-        when(request.getInputStream()).thenReturn(new ResourceServletInputStream("ActionResolverTest_postPush.json"));
+        when(request.getInputStream())
+                .thenReturn(new ResourceServletInputStream("ActionResolverTest_postPush.json"));
 
         WebHookAction resolvedAction = new ActionResolver().resolve(request);
 
@@ -274,7 +277,8 @@ class ActionResolverTest {
         when(request.getRestOfPath()).thenReturn(projectName);
         when(request.getMethod()).thenReturn("POST");
         when(request.getHeader("X-Gitlab-Event")).thenReturn("__Not Supported Header__");
-        when(request.getInputStream()).thenReturn(new ResourceServletInputStream("ActionResolverTest_postPush.json"));
+        when(request.getInputStream())
+                .thenReturn(new ResourceServletInputStream("ActionResolverTest_postPush.json"));
 
         WebHookAction resolvedAction = new ActionResolver().resolve(request);
 
@@ -326,20 +330,34 @@ class ActionResolverTest {
         try {
             assertThrows(RuntimeException.class, () -> new ActionResolver().resolve(request));
 
-            LogRecord diagnosticRecord = logHandler.getRecords().stream()
+            LogRecord receivedRecord = logHandler.getRecords().stream()
+                    .filter(record -> "Webhook [id={0}] {1}".equals(record.getMessage())
+                            && record.getParameters() != null
+                            && record.getParameters().length == 2
+                            && "received".equals(record.getParameters()[1]))
+                    .findFirst()
+                    .orElse(null);
+
+            assertNotNull(receivedRecord, "Expected webhook received diagnostic was not logged");
+
+            String receivedCorrelationId = (String) receivedRecord.getParameters()[0];
+            assertEquals(receivedCorrelationId, UUID.fromString(receivedCorrelationId).toString());
+
+            LogRecord failureRecord = logHandler.getRecords().stream()
                     .filter(record -> record.getLevel().equals(Level.FINEST)
                             && "Webhook [id={0}] {1}".equals(record.getMessage())
                             && record.getParameters() != null
                             && record.getParameters().length == 2
-                            && record.getParameters()[0] instanceof String
                             && expectedMessage.equals(record.getParameters()[1]))
                     .findFirst()
                     .orElse(null);
 
-            assertNotNull(diagnosticRecord, "Expected correlated diagnostic was not logged");
+            assertNotNull(failureRecord, "Expected correlated failure diagnostic was not logged");
 
-            String correlationId = (String) diagnosticRecord.getParameters()[0];
-            assertEquals(correlationId, UUID.fromString(correlationId).toString());
+            assertEquals(
+                    receivedCorrelationId,
+                    failureRecord.getParameters()[0],
+                    "Failure diagnostic must use the original webhook correlation ID");
         } finally {
             logger.removeHandler(logHandler);
             logger.setLevel(previousLevel);
