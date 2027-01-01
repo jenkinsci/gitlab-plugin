@@ -126,10 +126,7 @@ abstract class BuildWebHookAction implements WebHookAction {
                     .isUseAuthenticatedEndpoint()) {
                 if (!project.getACL().hasPermission(authentication, permission)) {
                     if (diagnosticContext != null) {
-                        diagnosticContext.log(
-                                LOGGER,
-                                Level.FINEST,
-                                "authorization failed: required permission denied");
+                        diagnosticContext.log(LOGGER, Level.FINEST, "authorization failed: required permission denied");
                     }
 
                     String message = "%s is missing the %s/%s permission"

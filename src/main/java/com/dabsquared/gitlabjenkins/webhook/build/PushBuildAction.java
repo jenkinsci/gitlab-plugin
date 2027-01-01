@@ -44,11 +44,7 @@ public class PushBuildAction extends BuildWebHookAction {
         this(project, json, secretToken, null);
     }
 
-    public PushBuildAction(
-            Item project,
-            String json,
-            String secretToken,
-            WebhookDiagnosticContext diagnosticContext) {
+    public PushBuildAction(Item project, String json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
         super(diagnosticContext);
         LOGGER.log(Level.FINE, "Push: {0}", toPrettyPrint(json));
         this.project = project;
@@ -69,10 +65,7 @@ public class PushBuildAction extends BuildWebHookAction {
     }
 
     public PushBuildAction(
-            Item project,
-            JsonNode json,
-            String secretToken,
-            WebhookDiagnosticContext diagnosticContext) {
+            Item project, JsonNode json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
         super(diagnosticContext);
         LOGGER.log(Level.FINE, "Push: {0}", toPrettyPrint(json));
         this.project = project;
@@ -107,13 +100,14 @@ public class PushBuildAction extends BuildWebHookAction {
         }
 
         if (project instanceof Job<?, ?>) {
-            ACL.impersonate(ACL.SYSTEM, new TriggerNotifier(
-                    project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
-                @Override
-                protected void performOnPost(GitLabPushTrigger trigger) {
-                    trigger.onPost(pushHook, diagnosticContext);
-                }
-            });
+            ACL.impersonate(
+                    ACL.SYSTEM,
+                    new TriggerNotifier(project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
+                        @Override
+                        protected void performOnPost(GitLabPushTrigger trigger) {
+                            trigger.onPost(pushHook, diagnosticContext);
+                        }
+                    });
             throw HttpResponses.ok();
         }
         if (project instanceof SCMSourceOwner) {

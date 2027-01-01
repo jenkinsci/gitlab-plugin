@@ -191,8 +191,7 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
         return true;
     }
 
-    private boolean isExecutable(
-            Job<?, ?> job, MergeRequestHook hook, WebhookDiagnosticContext diagnosticContext) {
+    private boolean isExecutable(Job<?, ?> job, MergeRequestHook hook, WebhookDiagnosticContext diagnosticContext) {
         // conditions to actually trigger a job with GitLab Trigger set
         // 1. config options are OK to react on this MR and MR is not work in progress
         // 2. if MR's labels include label(s) from force label list - build right away
@@ -208,7 +207,8 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
         }
 
         if (!isNotSkipWorkInProgressMergeRequest(objectAttributes)) {
-            logDiagnostic(diagnosticContext, "webhook rejected: work-in-progress merge request is configured to be skipped");
+            logDiagnostic(
+                    diagnosticContext, "webhook rejected: work-in-progress merge request is configured to be skipped");
             return false;
         }
 
@@ -226,7 +226,9 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
         boolean newCommitPushed = isNewCommitPushed(hook, diagnosticContext);
         boolean changedToNotDraft = isChangedToNotDraft(hook);
         if (!newCommitPushed && !changedToNotDraft) {
-            logDiagnostic(diagnosticContext, "webhook rejected: no new commit was pushed and merge request was not changed from draft");
+            logDiagnostic(
+                    diagnosticContext,
+                    "webhook rejected: no new commit was pushed and merge request was not changed from draft");
         }
         return newCommitPushed || changedToNotDraft;
     }
@@ -384,9 +386,7 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
 
         Action action = objectAttributes.getAction();
         if (skipBuiltYetCheckActions.contains(action)) {
-            logDiagnostic(
-                    diagnosticContext,
-                    "skipping already-built commit check for merge request action: " + action);
+            logDiagnostic(diagnosticContext, "skipping already-built commit check for merge request action: " + action);
             return true;
         }
 
@@ -405,9 +405,7 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
         if (!StringUtils.equals(
                 getTargetMergeRequestStateFromBuild(mergeBuild),
                 objectAttributes.getState().name())) {
-            logDiagnostic(
-                    diagnosticContext,
-                    "previous build has a different merge request state; allowing processing");
+            logDiagnostic(diagnosticContext, "previous build has a different merge request state; allowing processing");
             return true;
         }
 

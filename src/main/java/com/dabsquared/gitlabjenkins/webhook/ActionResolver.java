@@ -58,10 +58,7 @@ public class ActionResolver {
 
         if (!restOfPathParts.hasNext()) {
             if (diagnosticContext != null) {
-                diagnosticContext.log(
-                        LOGGER,
-                        Level.FINEST,
-                        "project path missing from webhook request");
+                diagnosticContext.log(LOGGER, Level.FINEST, "project path missing from webhook request");
             }
             throw HttpResponses.notFound();
         }
@@ -89,10 +86,7 @@ public class ActionResolver {
     }
 
     private WebHookAction resolveAction(
-            Item project,
-            String restOfPath,
-            StaplerRequest2 request,
-            WebhookDiagnosticContext diagnosticContext) {
+            Item project, String restOfPath, StaplerRequest2 request, WebhookDiagnosticContext diagnosticContext) {
 
         String method = request.getMethod();
 
@@ -143,10 +137,7 @@ public class ActionResolver {
         }
     }
 
-    private WebHookAction onPost(
-            Item project,
-            StaplerRequest2 request,
-            WebhookDiagnosticContext diagnosticContext) {
+    private WebHookAction onPost(Item project, StaplerRequest2 request, WebhookDiagnosticContext diagnosticContext) {
 
         String eventHeader = request.getHeader("X-Gitlab-Event");
 
@@ -178,37 +169,27 @@ public class ActionResolver {
         try {
             switch (eventHeader) {
                 case "Merge Request Hook":
-                    return new MergeRequestBuildAction(
-                            project, requestBody, tokenHeader, diagnosticContext);
+                    return new MergeRequestBuildAction(project, requestBody, tokenHeader, diagnosticContext);
                 case "Push Hook":
                 case "Tag Push Hook":
-                    return new PushBuildAction(
-                            project, requestBody, tokenHeader, diagnosticContext);
+                    return new PushBuildAction(project, requestBody, tokenHeader, diagnosticContext);
                 case "Note Hook":
-                    return new NoteBuildAction(
-                            project, requestBody, tokenHeader, diagnosticContext);
+                    return new NoteBuildAction(project, requestBody, tokenHeader, diagnosticContext);
                 case "Pipeline Hook":
-                    return new PipelineBuildAction(
-                            project, requestBody, tokenHeader, diagnosticContext);
+                    return new PipelineBuildAction(project, requestBody, tokenHeader, diagnosticContext);
                 case "System Hook":
                     return onSystemHook(project, requestBody, tokenHeader, diagnosticContext);
                 default:
                     return new NoopAction();
             }
         } catch (RuntimeException exception) {
-            diagnosticContext.log(
-                    LOGGER,
-                    Level.FINEST,
-                    "webhook action construction failed");
+            diagnosticContext.log(LOGGER, Level.FINEST, "webhook action construction failed");
             throw exception;
         }
     }
 
     private WebHookAction onSystemHook(
-            Item project,
-            String requestBody,
-            String tokenHeader,
-            WebhookDiagnosticContext diagnosticContext) {
+            Item project, String requestBody, String tokenHeader, WebhookDiagnosticContext diagnosticContext) {
         /*
          * Each Gitlab System Hook request uses the same common Header, so the deterministic transform based on the
          * header value, as seen in onPost, is not possible. Instead we need to peek at the payload to make the
@@ -239,23 +220,16 @@ public class ActionResolver {
         }
     }
 
-    private String getRequestBody(
-            StaplerRequest2 request,
-            WebhookDiagnosticContext diagnosticContext) {
+    private String getRequestBody(StaplerRequest2 request, WebhookDiagnosticContext diagnosticContext) {
 
         String requestBody;
 
         try {
             Charset charset =
-                    request.getCharacterEncoding() == null
-                            ? UTF_8
-                            : Charset.forName(request.getCharacterEncoding());
+                    request.getCharacterEncoding() == null ? UTF_8 : Charset.forName(request.getCharacterEncoding());
             requestBody = IOUtils.toString(request.getInputStream(), charset);
         } catch (IOException e) {
-            diagnosticContext.log(
-                    LOGGER,
-                    Level.FINEST,
-                    "request body reading failed");
+            diagnosticContext.log(LOGGER, Level.FINEST, "request body reading failed");
             throw HttpResponses.error(500, "Failed to read request body");
         }
 

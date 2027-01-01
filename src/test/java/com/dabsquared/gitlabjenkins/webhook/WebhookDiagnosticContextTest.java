@@ -39,8 +39,7 @@ class WebhookDiagnosticContextTest {
             assertEquals(1, logHandler.getRecords().size());
 
             LogRecord record = logHandler.getRecords().get(0);
-            String formattedMessage =
-                    MessageFormat.format(record.getMessage(), record.getParameters());
+            String formattedMessage = MessageFormat.format(record.getMessage(), record.getParameters());
 
             assertTrue(formattedMessage.contains(context.getCorrelationId()));
             assertTrue(formattedMessage.contains("Webhook received"));

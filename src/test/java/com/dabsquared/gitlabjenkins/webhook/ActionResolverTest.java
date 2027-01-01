@@ -262,8 +262,7 @@ class ActionResolverTest {
         when(request.getRestOfPath()).thenReturn(projectName);
         when(request.getMethod()).thenReturn("POST");
         when(request.getHeader("X-Gitlab-Event")).thenReturn(null);
-        when(request.getInputStream())
-                .thenReturn(new ResourceServletInputStream("ActionResolverTest_postPush.json"));
+        when(request.getInputStream()).thenReturn(new ResourceServletInputStream("ActionResolverTest_postPush.json"));
 
         WebHookAction resolvedAction = new ActionResolver().resolve(request);
 
@@ -277,8 +276,7 @@ class ActionResolverTest {
         when(request.getRestOfPath()).thenReturn(projectName);
         when(request.getMethod()).thenReturn("POST");
         when(request.getHeader("X-Gitlab-Event")).thenReturn("__Not Supported Header__");
-        when(request.getInputStream())
-                .thenReturn(new ResourceServletInputStream("ActionResolverTest_postPush.json"));
+        when(request.getInputStream()).thenReturn(new ResourceServletInputStream("ActionResolverTest_postPush.json"));
 
         WebHookAction resolvedAction = new ActionResolver().resolve(request);
 
@@ -312,9 +310,9 @@ class ActionResolverTest {
         when(request.getRestOfPath()).thenReturn(projectName);
         when(request.getMethod()).thenReturn("POST");
         when(request.getHeader("X-Gitlab-Event")).thenReturn("Push Hook");
-        when(request.getInputStream()).thenReturn(
-                new ResourceServletInputStream(
-                        new ByteArrayInputStream("{".getBytes(StandardCharsets.UTF_8))));
+        when(request.getInputStream())
+                .thenReturn(
+                        new ResourceServletInputStream(new ByteArrayInputStream("{".getBytes(StandardCharsets.UTF_8))));
 
         assertFailureLogsDiagnostic("webhook action construction failed");
     }
@@ -341,7 +339,9 @@ class ActionResolverTest {
             assertNotNull(receivedRecord, "Expected webhook received diagnostic was not logged");
 
             String receivedCorrelationId = (String) receivedRecord.getParameters()[0];
-            assertEquals(receivedCorrelationId, UUID.fromString(receivedCorrelationId).toString());
+            assertEquals(
+                    receivedCorrelationId,
+                    UUID.fromString(receivedCorrelationId).toString());
 
             LogRecord failureRecord = logHandler.getRecords().stream()
                     .filter(record -> record.getLevel().equals(Level.FINEST)

@@ -13,8 +13,7 @@ import java.util.logging.Logger;
  */
 class NopMergeRequestHookTriggerHandler implements MergeRequestHookTriggerHandler {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(NopMergeRequestHookTriggerHandler.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(NopMergeRequestHookTriggerHandler.class.getName());
 
     @Override
     public void handle(

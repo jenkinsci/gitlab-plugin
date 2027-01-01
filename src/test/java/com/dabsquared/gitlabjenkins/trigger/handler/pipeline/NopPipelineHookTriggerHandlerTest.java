@@ -28,13 +28,14 @@ class NopPipelineHookTriggerHandlerTest {
         logger.addHandler(logHandler);
 
         try {
-            new NopPipelineHookTriggerHandler().handle(
-                    mock(Job.class),
-                    mock(PipelineHook.class),
-                    false,
-                    mock(BranchFilter.class),
-                    mock(MergeRequestLabelFilter.class),
-                    context);
+            new NopPipelineHookTriggerHandler()
+                    .handle(
+                            mock(Job.class),
+                            mock(PipelineHook.class),
+                            false,
+                            mock(BranchFilter.class),
+                            mock(MergeRequestLabelFilter.class),
+                            context);
 
             assertEquals(1, logHandler.getRecords().size());
 
@@ -42,8 +43,7 @@ class NopPipelineHookTriggerHandlerTest {
             assertEquals(Level.FINEST, record.getLevel());
             assertEquals("Webhook [id={0}] {1}", record.getMessage());
             assertArrayEquals(
-                    new Object[] {context.getCorrelationId(), "pipeline trigger disabled"},
-                    record.getParameters());
+                    new Object[] {context.getCorrelationId(), "pipeline trigger disabled"}, record.getParameters());
         } finally {
             logger.removeHandler(logHandler);
             logger.setLevel(previousLevel);

@@ -28,13 +28,14 @@ class NopPushHookTriggerHandlerTest {
         logger.addHandler(logHandler);
 
         try {
-            new NopPushHookTriggerHandler().handle(
-                    mock(Job.class),
-                    mock(PushHook.class),
-                    false,
-                    mock(BranchFilter.class),
-                    mock(MergeRequestLabelFilter.class),
-                    context);
+            new NopPushHookTriggerHandler()
+                    .handle(
+                            mock(Job.class),
+                            mock(PushHook.class),
+                            false,
+                            mock(BranchFilter.class),
+                            mock(MergeRequestLabelFilter.class),
+                            context);
 
             assertEquals(1, logHandler.getRecords().size());
 
@@ -42,8 +43,7 @@ class NopPushHookTriggerHandlerTest {
             assertEquals(Level.FINEST, record.getLevel());
             assertEquals("Webhook [id={0}] {1}", record.getMessage());
             assertArrayEquals(
-                    new Object[] {context.getCorrelationId(), "push trigger disabled"},
-                    record.getParameters());
+                    new Object[] {context.getCorrelationId(), "push trigger disabled"}, record.getParameters());
         } finally {
             logger.removeHandler(logHandler);
             logger.setLevel(previousLevel);

@@ -21,10 +21,6 @@ public final class WebhookDiagnosticContext {
     }
 
     public void log(Logger logger, Level level, String message) {
-        logger.log(
-                level,
-                "Webhook [id={0}] {1}",
-                new Object[] {correlationId, message}
-        );
+        logger.log(level, "Webhook [id={0}] {1}", new Object[] {correlationId, message});
     }
 }

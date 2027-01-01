@@ -33,10 +33,7 @@ public class PipelineBuildAction extends BuildWebHookAction {
     }
 
     public PipelineBuildAction(
-            Item project,
-            String json,
-            String secretToken,
-            WebhookDiagnosticContext diagnosticContext) {
+            Item project, String json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
         super(diagnosticContext);
         LOGGER.log(Level.FINE, "Pipeline event: {0}", toPrettyPrint(json));
         this.project = project;
@@ -57,10 +54,7 @@ public class PipelineBuildAction extends BuildWebHookAction {
     }
 
     public PipelineBuildAction(
-            Item project,
-            JsonNode json,
-            String secretToken,
-            WebhookDiagnosticContext diagnosticContext) {
+            Item project, JsonNode json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
         super(diagnosticContext);
         LOGGER.log(Level.FINE, "Pipeline event: {0}", toPrettyPrint(json));
         this.project = project;
@@ -91,13 +85,13 @@ public class PipelineBuildAction extends BuildWebHookAction {
         if (!(project instanceof Job<?, ?>)) {
             throw HttpResponses.errorWithoutStack(409, "Pipeline Hook is not supported for this project");
         }
-        ACL.impersonate(ACL.SYSTEM, new TriggerNotifier(
-                project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
-            @Override
-            protected void performOnPost(GitLabPushTrigger trigger) {
-                trigger.onPost(pipelineBuildHook, diagnosticContext);
-            }
-        });
+        ACL.impersonate(
+                ACL.SYSTEM, new TriggerNotifier(project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
+                    @Override
+                    protected void performOnPost(GitLabPushTrigger trigger) {
+                        trigger.onPost(pipelineBuildHook, diagnosticContext);
+                    }
+                });
         throw HttpResponses.ok();
     }
 }

@@ -32,10 +32,7 @@ public class MergeRequestBuildAction extends BuildWebHookAction {
     }
 
     public MergeRequestBuildAction(
-            Item project,
-            String json,
-            String secretToken,
-            WebhookDiagnosticContext diagnosticContext) {
+            Item project, String json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
         super(diagnosticContext);
         LOGGER.log(Level.FINE, "MergeRequest: {0}", toPrettyPrint(json));
         this.project = project;
@@ -56,10 +53,7 @@ public class MergeRequestBuildAction extends BuildWebHookAction {
     }
 
     public MergeRequestBuildAction(
-            Item project,
-            JsonNode json,
-            String secretToken,
-            WebhookDiagnosticContext diagnosticContext) {
+            Item project, JsonNode json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
         super(diagnosticContext);
         LOGGER.log(Level.FINE, "MergeRequest: {0}", toPrettyPrint(json));
         this.project = project;
@@ -94,13 +88,13 @@ public class MergeRequestBuildAction extends BuildWebHookAction {
         if (!(project instanceof Job<?, ?>)) {
             throw HttpResponses.errorWithoutStack(409, "Merge Request Hook is not supported for this project");
         }
-        ACL.impersonate(ACL.SYSTEM, new TriggerNotifier(
-                project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
-            @Override
-            protected void performOnPost(GitLabPushTrigger trigger) {
-                trigger.onPost(mergeRequestHook, diagnosticContext);
-            }
-        });
+        ACL.impersonate(
+                ACL.SYSTEM, new TriggerNotifier(project, secretToken, Jenkins.getAuthentication(), diagnosticContext) {
+                    @Override
+                    protected void performOnPost(GitLabPushTrigger trigger) {
+                        trigger.onPost(mergeRequestHook, diagnosticContext);
+                    }
+                });
         throw HttpResponses.ok();
     }
 }

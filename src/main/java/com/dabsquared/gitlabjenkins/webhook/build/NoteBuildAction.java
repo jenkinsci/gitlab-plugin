@@ -32,11 +32,7 @@ public class NoteBuildAction implements WebHookAction {
         this(project, json, secretToken, null);
     }
 
-    public NoteBuildAction(
-            Item project,
-            String json,
-            String secretToken,
-            WebhookDiagnosticContext diagnosticContext) {
+    public NoteBuildAction(Item project, String json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
         LOGGER.log(Level.FINE, "Note: {0}", toPrettyPrint(json));
         this.project = project;
         this.noteHook = JsonUtil.read(json, NoteHook.class);
@@ -57,10 +53,7 @@ public class NoteBuildAction implements WebHookAction {
     }
 
     public NoteBuildAction(
-            Item project,
-            JsonNode json,
-            String secretToken,
-            WebhookDiagnosticContext diagnosticContext) {
+            Item project, JsonNode json, String secretToken, WebhookDiagnosticContext diagnosticContext) {
         LOGGER.log(Level.FINE, "Note: {0}", toPrettyPrint(json));
         this.project = project;
         this.noteHook = JsonUtil.read(json, NoteHook.class);

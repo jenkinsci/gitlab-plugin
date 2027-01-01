@@ -26,27 +26,18 @@ class PushHookTriggerHandlerListTest {
         MergeRequestLabelFilter mergeRequestLabelFilter = mock(MergeRequestLabelFilter.class);
         WebhookDiagnosticContext diagnosticContext = WebhookDiagnosticContext.create();
 
-        handlerList.handle(
-                job,
-                hook,
-                false,
-                branchFilter,
-                mergeRequestLabelFilter,
-                diagnosticContext);
+        handlerList.handle(job, hook, false, branchFilter, mergeRequestLabelFilter, diagnosticContext);
 
-        verify(firstHandler).handle(
-                job, hook, false, branchFilter, mergeRequestLabelFilter, diagnosticContext);
+        verify(firstHandler).handle(job, hook, false, branchFilter, mergeRequestLabelFilter, diagnosticContext);
 
-        verify(secondHandler).handle(
-                job, hook, false, branchFilter, mergeRequestLabelFilter, diagnosticContext);
+        verify(secondHandler).handle(job, hook, false, branchFilter, mergeRequestLabelFilter, diagnosticContext);
     }
 
     @Test
     void handle_legacyMethodForwardsNullDiagnosticContext() {
         PushHookTriggerHandler handler = mock(PushHookTriggerHandler.class);
 
-        PushHookTriggerHandlerList handlerList =
-                new PushHookTriggerHandlerList(java.util.List.of(handler));
+        PushHookTriggerHandlerList handlerList = new PushHookTriggerHandlerList(java.util.List.of(handler));
 
         Job<?, ?> job = mock(Job.class);
         PushHook hook = mock(PushHook.class);
@@ -55,7 +46,6 @@ class PushHookTriggerHandlerListTest {
 
         handlerList.handle(job, hook, false, branchFilter, mergeRequestLabelFilter);
 
-        verify(handler).handle(
-                job, hook, false, branchFilter, mergeRequestLabelFilter, null);
+        verify(handler).handle(job, hook, false, branchFilter, mergeRequestLabelFilter, null);
     }
 }

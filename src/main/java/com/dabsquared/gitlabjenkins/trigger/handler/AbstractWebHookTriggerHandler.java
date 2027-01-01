@@ -71,10 +71,7 @@ public abstract class AbstractWebHookTriggerHandler<H extends WebHook> implement
         if (branchFilter.isBranchAllowed(sourceBranch, targetBranch)) {
             logDiagnostic(diagnosticContext, "branch filter accepted webhook");
 
-            LOGGER.log(
-                    Level.INFO,
-                    "{0} triggered for {1}.",
-                    LoggerUtil.toArray(job.getFullName(), getTriggerType()));
+            LOGGER.log(Level.INFO, "{0} triggered for {1}.", LoggerUtil.toArray(job.getFullName(), getTriggerType()));
 
             cancelPendingBuildsIfNecessary(job, hook);
             setCommitStatusPendingIfNecessary(job, hook, diagnosticContext);
@@ -102,8 +99,7 @@ public abstract class AbstractWebHookTriggerHandler<H extends WebHook> implement
 
     protected abstract boolean isCiSkip(H hook);
 
-    private void setCommitStatusPendingIfNecessary(
-            Job<?, ?> job, H hook, WebhookDiagnosticContext diagnosticContext) {
+    private void setCommitStatusPendingIfNecessary(Job<?, ?> job, H hook, WebhookDiagnosticContext diagnosticContext) {
         try {
             String buildName = MergeRequestBuildHandler.resolvePendingBuildName(job);
             if (StringUtils.isNotBlank(buildName)) {
@@ -133,7 +129,8 @@ public abstract class AbstractWebHookTriggerHandler<H extends WebHook> implement
                             LOGGER.log(Level.SEVERE, "Failed to set build state to pending", e);
                         }
                     } else {
-                        logDiagnostic(diagnosticContext, "GitLab pending commit status update skipped: client unavailable");
+                        logDiagnostic(
+                                diagnosticContext, "GitLab pending commit status update skipped: client unavailable");
                         LOGGER.log(Level.WARNING, "GitLabClient is null");
                     }
                 } else {

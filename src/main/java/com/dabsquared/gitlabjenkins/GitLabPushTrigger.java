@@ -565,8 +565,7 @@ public class GitLabPushTrigger extends Trigger<Job<?, ?>> implements MergeReques
         if (pushHookTriggerHandler == null) {
             initializeTriggerHandler();
         }
-        pushHookTriggerHandler.handle(
-                job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
+        pushHookTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
     }
 
     // Executes when the Trigger receives a merge request.
@@ -603,8 +602,7 @@ public class GitLabPushTrigger extends Trigger<Job<?, ?>> implements MergeReques
         if (noteHookTriggerHandler == null) {
             initializeTriggerHandler();
         }
-        noteHookTriggerHandler.handle(
-                job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
+        noteHookTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
     }
 
     // Executes when the Trigger receives a pipeline event.
@@ -619,8 +617,7 @@ public class GitLabPushTrigger extends Trigger<Job<?, ?>> implements MergeReques
         if (pipelineTriggerHandler == null) {
             initializeTriggerHandler();
         }
-        pipelineTriggerHandler.handle(
-                job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
+        pipelineTriggerHandler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
     }
 
     private void initializeTriggerHandler() {

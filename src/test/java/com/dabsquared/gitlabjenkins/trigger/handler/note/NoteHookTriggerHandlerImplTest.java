@@ -18,8 +18,8 @@ import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.NoteHook;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.State;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.User;
-import com.dabsquared.gitlabjenkins.testing.TestLogHandler;
 import com.dabsquared.gitlabjenkins.testhelpers.LoopbackGitRepository;
+import com.dabsquared.gitlabjenkins.testing.TestLogHandler;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterFactory;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
 import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
@@ -83,10 +83,7 @@ class NoteHookTriggerHandlerImplTest {
 
     @Test
     void note_emptyTriggerPattern_logsDiagnostic() throws IOException {
-        assertDiagnosticLogged(
-                "",
-                "ci-run",
-                "webhook rejected: no trigger phrase pattern configured");
+        assertDiagnosticLogged("", "ci-run", "webhook rejected: no trigger phrase pattern configured");
     }
 
     @Test
@@ -99,14 +96,10 @@ class NoteHookTriggerHandlerImplTest {
 
     @Test
     void note_matchingTriggerPhrase_logsDiagnostic() throws IOException {
-        assertDiagnosticLogged(
-                "ci-run",
-                "ci-run",
-                "note matched the configured trigger phrase pattern");
+        assertDiagnosticLogged("ci-run", "ci-run", "note matched the configured trigger phrase pattern");
     }
 
-    private void assertDiagnosticLogged(String noteRegex, String note, String expectedMessage)
-            throws IOException {
+    private void assertDiagnosticLogged(String noteRegex, String note, String expectedMessage) throws IOException {
         Logger logger = Logger.getLogger(NoteHookTriggerHandlerImpl.class.getName());
         Level previousLevel = logger.getLevel();
         TestLogHandler logHandler = new TestLogHandler();
@@ -138,8 +131,7 @@ class NoteHookTriggerHandlerImplTest {
                             .withSourceBranch("feature")
                             .withTargetBranch("main")
                             .withLastCommit(
-                                    commit()
-                                            .withAuthor(user().withName("test").build())
+                                    commit().withAuthor(user().withName("test").build())
                                             .withId("test-commit")
                                             .build())
                             .withSource(project()
@@ -160,8 +152,7 @@ class NoteHookTriggerHandlerImplTest {
                                     .withWebUrl("https://gitlab.org/test.git")
                                     .build())
                             .build())
-                    .withUser(user()
-                            .withName("test")
+                    .withUser(user().withName("test")
                             .withUsername("test")
                             .withEmail("test@example.com")
                             .build())

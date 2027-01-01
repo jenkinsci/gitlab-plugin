@@ -38,13 +38,7 @@ class PushHookTriggerHandlerList implements PushHookTriggerHandler {
             WebhookDiagnosticContext diagnosticContext) {
 
         for (PushHookTriggerHandler handler : handlers) {
-            handler.handle(
-                    job,
-                    hook,
-                    ciSkip,
-                    branchFilter,
-                    mergeRequestLabelFilter,
-                    diagnosticContext);
+            handler.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
         }
     }
 }

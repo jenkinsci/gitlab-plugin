@@ -168,8 +168,7 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
             logDiagnostic(diagnosticContext, "note matched the configured trigger phrase pattern");
         } else {
             logDiagnostic(
-                    diagnosticContext,
-                    "webhook rejected: note does not match the configured trigger phrase pattern");
+                    diagnosticContext, "webhook rejected: note does not match the configured trigger phrase pattern");
         }
 
         return matches;

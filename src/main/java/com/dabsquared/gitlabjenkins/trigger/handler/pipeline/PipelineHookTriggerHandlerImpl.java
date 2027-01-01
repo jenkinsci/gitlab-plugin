@@ -87,9 +87,7 @@ class PipelineHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<Pipel
                                 e);
                     }
                 } else {
-                    logDiagnostic(
-                            diagnosticContext,
-                            "GitLab project lookup skipped: project path unavailable");
+                    logDiagnostic(diagnosticContext, "GitLab project lookup skipped: project path unavailable");
                 }
 
                 // The payload only carries a merge request for MR pipelines; otherwise resolve it from the commit
@@ -143,9 +141,7 @@ class PipelineHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<Pipel
                             "GitLab merge request lookup skipped: pipeline attributes do not meet lookup conditions");
                 }
             } else {
-                logDiagnostic(
-                        diagnosticContext,
-                        "GitLab API lookups skipped: connection or client unavailable");
+                logDiagnostic(diagnosticContext, "GitLab API lookups skipped: connection or client unavailable");
             }
         } catch (WebApplicationException e) {
             logDiagnostic(diagnosticContext, "GitLab communication failed during pipeline processing");
@@ -179,8 +175,7 @@ class PipelineHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<Pipel
         String targetBranch = getTargetBranch(hook);
 
         if (branchFilter.isBranchAllowed(sourceBranch, targetBranch)) {
-            LOGGER.log(
-                    Level.INFO, "{0} triggered for {1}.", LoggerUtil.toArray(job.getFullName(), getTriggerType()));
+            LOGGER.log(Level.INFO, "{0} triggered for {1}.", LoggerUtil.toArray(job.getFullName(), getTriggerType()));
 
             logDiagnostic(diagnosticContext, "branch filter accepted pipeline event");
             logDiagnostic(diagnosticContext, "requesting Jenkins build scheduling");

@@ -45,8 +45,7 @@ import org.jenkinsci.plugins.displayurlapi.DisplayURLProvider;
  */
 class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
 
-    private static final Logger LOGGER =
-            Logger.getLogger(OpenMergeRequestPushHookTriggerHandler.class.getName());
+    private static final Logger LOGGER = Logger.getLogger(OpenMergeRequestPushHookTriggerHandler.class.getName());
 
     private final boolean skipWorkInProgressMergeRequest;
 
@@ -83,20 +82,15 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
                         GitLabClient client = property != null ? property.getClient() : null;
 
                         if (client != null && projectId != null) {
-                            List<MergeRequest> openMergeRequests =
-                                    getOpenMergeRequests(client, projectId.toString());
+                            List<MergeRequest> openMergeRequests = getOpenMergeRequests(client, projectId.toString());
 
                             if (openMergeRequests.isEmpty()) {
-                                logDiagnostic(
-                                        diagnosticContext,
-                                        "no open merge requests found for project");
+                                logDiagnostic(diagnosticContext, "no open merge requests found for project");
                             } else {
                                 for (MergeRequest mergeRequest : openMergeRequests) {
-                                    if (mergeRequestLabelFilter.isMergeRequestAllowed(
-                                            mergeRequest.getLabels())) {
+                                    if (mergeRequestLabelFilter.isMergeRequestAllowed(mergeRequest.getLabels())) {
                                         logDiagnostic(
-                                                diagnosticContext,
-                                                "open merge request label filter accepted webhook");
+                                                diagnosticContext, "open merge request label filter accepted webhook");
 
                                         handleMergeRequest(
                                                 job,
@@ -123,17 +117,14 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
                 }
             } else {
                 logDiagnostic(
-                        diagnosticContext,
-                        "open merge request processing skipped: job is not a ParameterizedJob");
+                        diagnosticContext, "open merge request processing skipped: job is not a ParameterizedJob");
                 LOGGER.log(
                         Level.FINE,
                         "Not a ParameterizedJob: {0}",
                         LoggerUtil.toArray(job.getClass().getName()));
             }
         } catch (WebApplicationException | ProcessingException e) {
-            logDiagnostic(
-                    diagnosticContext,
-                    "open merge request processing failed: GitLab communication error");
+            logDiagnostic(diagnosticContext, "open merge request processing failed: GitLab communication error");
             LOGGER.log(
                     Level.WARNING,
                     "Failed to communicate with gitlab server to determine if this is an update for a merge request: "
@@ -192,9 +183,7 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
                 && hook.getRef().equals("refs/heads/" + targetBranch)
                 && sourceBranch != null) {
 
-            logDiagnostic(
-                    diagnosticContext,
-                    "open merge request branch conditions accepted webhook");
+            logDiagnostic(diagnosticContext, "open merge request branch conditions accepted webhook");
 
             LOGGER.log(
                     Level.INFO,
@@ -221,15 +210,11 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
                             new GitLabWebHookCause(retrieveCauseData(hook, project, mergeRequest, branch), rawPayload)),
                     new RevisionParameterAction(commit, retrieveUrIish(hook, diagnosticContext)));
 
-            logDiagnostic(
-                    diagnosticContext,
-                    "requesting Jenkins build scheduling for open merge request");
+            logDiagnostic(diagnosticContext, "requesting Jenkins build scheduling for open merge request");
 
             scheduleBuild(job, actions.toArray(new Action[actions.size()]));
         } else {
-            logDiagnostic(
-                    diagnosticContext,
-                    "open merge request rejected: branch conditions did not match");
+            logDiagnostic(diagnosticContext, "open merge request rejected: branch conditions did not match");
         }
     }
 
@@ -280,11 +265,7 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
     }
 
     private void setCommitStatusPendingIfNecessary(
-            Job<?, ?> job,
-            Integer projectId,
-            String commit,
-            String ref,
-            WebhookDiagnosticContext diagnosticContext) {
+            Job<?, ?> job, Integer projectId, String commit, String ref, WebhookDiagnosticContext diagnosticContext) {
         String buildName = MergeRequestBuildHandler.resolvePendingBuildName(job);
 
         if (StringUtils.isNotBlank(buildName)) {
@@ -313,8 +294,7 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
             }
         } else {
             logDiagnostic(
-                    diagnosticContext,
-                    "GitLab pending commit status update skipped: no pending build name configured");
+                    diagnosticContext, "GitLab pending commit status update skipped: no pending build name configured");
         }
     }
 
