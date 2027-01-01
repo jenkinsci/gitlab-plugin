@@ -16,8 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.dabsquared.gitlabjenkins.cause.CauseData;
 import com.dabsquared.gitlabjenkins.cause.GitLabWebHookCause;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.PushHookBuilder;
+import com.dabsquared.gitlabjenkins.testing.TestLogHandler;
 import com.dabsquared.gitlabjenkins.testhelpers.LoopbackGitRepository;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
 import hudson.model.BuildListener;
@@ -30,6 +32,8 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -162,6 +166,59 @@ class PushHookTriggerHandlerImplTest {
         buildTriggered.block(10000);
         assertThat(buildTriggered.isSignaled(), is(false));
         assertNull(buildHolder.get());
+    }
+
+    @Test
+    void push_acceptedEvent_logsCorrelatedDiagnostic() throws Exception {
+        Logger logger = Logger.getLogger(PushHookTriggerHandlerImpl.class.getName());
+        Level previousLevel = logger.getLevel();
+        TestLogHandler logHandler = new TestLogHandler();
+
+        logger.setLevel(Level.FINEST);
+        logger.addHandler(logHandler);
+
+        try {
+            WebhookDiagnosticContext diagnosticContext = WebhookDiagnosticContext.create();
+
+            pushHookTriggerHandler.handle(
+                    jenkins.createFreeStyleProject(),
+                    pushHook()
+                            .withBefore("1111111111111111111111111111111111111111")
+                            .withAfter("2222222222222222222222222222222222222222")
+                            .withProjectId(1)
+                            .withUserName("test")
+                            .withObjectKind("push")
+                            .withRepository(repository()
+                                    .withName("test")
+                                    .withHomepage("https://gitlab.org/test")
+                                    .withUrl("git@gitlab.org:test.git")
+                                    .withGitSshUrl("git@gitlab.org:test.git")
+                                    .withGitHttpUrl("https://gitlab.org/test.git")
+                                    .build())
+                            .withProject(project()
+                                    .withNamespace("test-namespace")
+                                    .withWebUrl("https://gitlab.org/test")
+                                    .build())
+                            .withRef("refs/heads/main")
+                            .build(),
+                    false,
+                    newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
+                    newMergeRequestLabelFilter(null),
+                    diagnosticContext);
+
+            boolean diagnosticFound = logHandler.getRecords().stream()
+                    .anyMatch(record -> record.getLevel() == Level.FINEST
+                            && "Webhook [id={0}] {1}".equals(record.getMessage())
+                            && record.getParameters() != null
+                            && record.getParameters().length == 2
+                            && diagnosticContext.getCorrelationId().equals(record.getParameters()[0])
+                            && "push event accepted for processing".equals(record.getParameters()[1]));
+
+            assertThat(diagnosticFound, is(true));
+        } finally {
+            logger.removeHandler(logHandler);
+            logger.setLevel(previousLevel);
+        }
     }
 
     @Test

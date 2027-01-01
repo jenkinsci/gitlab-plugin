@@ -213,7 +213,9 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
         }
 
         if (forcedByAddedLabel) {
-            logDiagnostic(diagnosticContext, "merge request accepted: configured label was added");
+            logDiagnostic(
+                    diagnosticContext,
+                    "merge request accepted: configured label addition bypassed commit eligibility checks");
             return true;
         }
 
@@ -382,23 +384,30 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
 
         Action action = objectAttributes.getAction();
         if (skipBuiltYetCheckActions.contains(action)) {
-            LOGGER.log(Level.FINEST, "Skipping LastCommitNotYetBuild check for {0} action", action);
+            logDiagnostic(
+                    diagnosticContext,
+                    "skipping already-built commit check for merge request action: " + action);
             return true;
         }
 
         Commit lastCommit = objectAttributes.getLastCommit();
         if (lastCommit == null) {
+            logDiagnostic(diagnosticContext, "skipping already-built commit check: last commit unavailable");
             return true;
         }
 
         Run<?, ?> mergeBuild = BuildUtil.getBuildBySHA1IncludingMergeBuilds(project, lastCommit.getId());
         if (mergeBuild == null) {
+            logDiagnostic(diagnosticContext, "no previous build found for the last merge request commit");
             return true;
         }
 
         if (!StringUtils.equals(
                 getTargetMergeRequestStateFromBuild(mergeBuild),
                 objectAttributes.getState().name())) {
+            logDiagnostic(
+                    diagnosticContext,
+                    "previous build has a different merge request state; allowing processing");
             return true;
         }
 
@@ -453,7 +462,6 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
      * Checks if given text has the appropriate 'Draft' syntax
      *
      * This is intended to be used on a MR Title.
-     *
      * The 'Draft' syntax was based off the following documentation:
      * https://docs.gitlab.com/13.12/ee/user/project/merge_requests/drafts.html#mark-merge-requests-as-drafts
      * @param title The title to check

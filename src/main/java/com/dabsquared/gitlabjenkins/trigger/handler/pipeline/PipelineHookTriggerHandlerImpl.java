@@ -63,8 +63,9 @@ class PipelineHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<Pipel
 
         try {
             GitLabConnectionProperty property = job.getProperty(GitLabConnectionProperty.class);
-            if (property != null && property.getClient() != null) {
-                GitLabClient client = property.getClient();
+            GitLabClient client = property != null ? property.getClient() : null;
+
+            if (client != null) {
 
                 // Resolve project ID
                 if (hook.getProject() != null && hook.getProject().getPathWithNamespace() != null) {

@@ -80,10 +80,9 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
                 for (Trigger<?> t : triggerList) {
                     if (t instanceof GitLabPushTrigger trigger) {
                         Integer projectId = hook.getProjectId();
+                        GitLabClient client = property != null ? property.getClient() : null;
 
-                        if (property != null && property.getClient() != null && projectId != null) {
-                            GitLabClient client = property.getClient();
-
+                        if (client != null && projectId != null) {
                             List<MergeRequest> openMergeRequests =
                                     getOpenMergeRequests(client, projectId.toString());
 
@@ -202,9 +201,15 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
                     "{0} triggered for push to target branch of open merge request #{1}.",
                     LoggerUtil.toArray(job.getFullName(), mergeRequest.getId()));
 
+            logDiagnostic(diagnosticContext, "requesting source branch lookup for open merge request");
             Branch branch = client.getBranch(mergeRequest.getSourceProjectId().toString(), sourceBranch);
+            logDiagnostic(diagnosticContext, "source branch lookup completed");
+
+            logDiagnostic(diagnosticContext, "requesting source project lookup for open merge request");
             Project project =
                     client.getProject(mergeRequest.getSourceProjectId().toString());
+            logDiagnostic(diagnosticContext, "source project lookup completed");
+
             String commit = branch.getCommit().getId();
 
             setCommitStatusPendingIfNecessary(
@@ -214,7 +219,7 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
             List<Action> actions = Arrays.<Action>asList(
                     new CauseAction(
                             new GitLabWebHookCause(retrieveCauseData(hook, project, mergeRequest, branch), rawPayload)),
-                    new RevisionParameterAction(commit, retrieveUrIish(hook)));
+                    new RevisionParameterAction(commit, retrieveUrIish(hook, diagnosticContext)));
 
             logDiagnostic(
                     diagnosticContext,
@@ -335,13 +340,14 @@ class OpenMergeRequestPushHookTriggerHandler implements PushHookTriggerHandler {
         };
     }
 
-    private URIish retrieveUrIish(PushHook hook) {
+    private URIish retrieveUrIish(PushHook hook, WebhookDiagnosticContext diagnosticContext) {
         try {
             if (hook.getRepository() != null) {
                 return new URIish(hook.getRepository().getUrl());
             }
         } catch (URISyntaxException e) {
-            LOGGER.log(Level.WARNING, "could not parse URL");
+            logDiagnostic(diagnosticContext, "repository URL could not be parsed");
+            LOGGER.log(Level.WARNING, "could not parse URL", e);
         }
 
         return null;

@@ -52,6 +52,7 @@ class PushHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<PushHook>
             MergeRequestLabelFilter mergeRequestLabelFilter,
             WebhookDiagnosticContext diagnosticContext) {
         if (isNoRemoveBranchPush(hook) || this.triggerToBranchDeleteRequest) {
+            logDiagnostic(diagnosticContext, "push event accepted for processing");
             super.handleWithDiagnosticContext(
                     job, hook, ciSkip, branchFilter, mergeRequestLabelFilter, diagnosticContext);
         } else {

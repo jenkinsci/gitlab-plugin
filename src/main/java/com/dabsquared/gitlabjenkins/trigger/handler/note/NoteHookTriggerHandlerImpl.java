@@ -164,7 +164,9 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
         final Pattern pattern = Pattern.compile(this.noteRegex);
         boolean matches = pattern.matcher(note).matches();
 
-        if (!matches) {
+        if (matches) {
+            logDiagnostic(diagnosticContext, "note matched the configured trigger phrase pattern");
+        } else {
             logDiagnostic(
                     diagnosticContext,
                     "webhook rejected: note does not match the configured trigger phrase pattern");

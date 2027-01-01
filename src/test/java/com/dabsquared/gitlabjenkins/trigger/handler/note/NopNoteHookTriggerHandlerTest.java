@@ -5,13 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.NoteHook;
+import com.dabsquared.gitlabjenkins.testing.TestLogHandler;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilter;
 import com.dabsquared.gitlabjenkins.trigger.filter.MergeRequestLabelFilter;
 import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.model.Job;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -38,9 +36,9 @@ class NopNoteHookTriggerHandlerTest {
                     mock(MergeRequestLabelFilter.class),
                     context);
 
-            assertEquals(1, logHandler.records.size());
+            assertEquals(1, logHandler.getRecords().size());
 
-            LogRecord record = logHandler.records.get(0);
+            LogRecord record = logHandler.getRecords().get(0);
             assertEquals(Level.FINEST, record.getLevel());
             assertEquals("Webhook [id={0}] {1}", record.getMessage());
             assertArrayEquals(
@@ -50,26 +48,5 @@ class NopNoteHookTriggerHandlerTest {
             logger.removeHandler(logHandler);
             logger.setLevel(previousLevel);
         }
-    }
-
-    private static class TestLogHandler extends Handler {
-        private final List<LogRecord> records = new ArrayList<>();
-
-        TestLogHandler() {
-            setLevel(Level.ALL);
-        }
-
-        @Override
-        public void publish(LogRecord record) {
-            if (isLoggable(record)) {
-                records.add(record);
-            }
-        }
-
-        @Override
-        public void flush() {}
-
-        @Override
-        public void close() {}
     }
 }

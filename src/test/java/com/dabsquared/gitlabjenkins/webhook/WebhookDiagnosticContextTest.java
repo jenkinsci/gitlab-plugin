@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.dabsquared.gitlabjenkins.testing.TestLogHandler;
 import java.text.MessageFormat;
 import java.util.UUID;
-import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -30,38 +30,23 @@ class WebhookDiagnosticContextTest {
         logger.setUseParentHandlers(false);
         logger.setLevel(Level.ALL);
 
-        LogRecord[] capturedRecord = new LogRecord[1];
-
-        Handler handler = new Handler() {
-            @Override
-            public void publish(LogRecord record) {
-                capturedRecord[0] = record;
-            }
-
-            @Override
-            public void flush() {}
-
-            @Override
-            public void close() {}
-        };
-
-        handler.setLevel(Level.ALL);
-        logger.addHandler(handler);
+        TestLogHandler logHandler = new TestLogHandler();
+        logger.addHandler(logHandler);
 
         try {
             context.log(logger, Level.FINEST, "Webhook received");
 
-            assertTrue(capturedRecord[0] != null);
+            assertEquals(1, logHandler.getRecords().size());
 
-            String formattedMessage = MessageFormat.format(
-                    capturedRecord[0].getMessage(),
-                    capturedRecord[0].getParameters());
+            LogRecord record = logHandler.getRecords().get(0);
+            String formattedMessage =
+                    MessageFormat.format(record.getMessage(), record.getParameters());
 
             assertTrue(formattedMessage.contains(context.getCorrelationId()));
             assertTrue(formattedMessage.contains("Webhook received"));
-            assertEquals(Level.FINEST, capturedRecord[0].getLevel());
+            assertEquals(Level.FINEST, record.getLevel());
         } finally {
-            logger.removeHandler(handler);
+            logger.removeHandler(logHandler);
         }
     }
 }

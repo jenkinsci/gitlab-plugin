@@ -57,6 +57,12 @@ public class ActionResolver {
                 .iterator();
 
         if (!restOfPathParts.hasNext()) {
+            if (diagnosticContext != null) {
+                diagnosticContext.log(
+                        LOGGER,
+                        Level.FINEST,
+                        "project path missing from webhook request");
+            }
             throw HttpResponses.notFound();
         }
 
@@ -154,26 +160,47 @@ public class ActionResolver {
 
         String tokenHeader = request.getHeader("X-Gitlab-Token");
 
-        switch (eventHeader) {
-            case "Merge Request Hook":
-                return new MergeRequestBuildAction(
-                        project, getRequestBody(request), tokenHeader, diagnosticContext);
-            case "Push Hook":
-            case "Tag Push Hook":
-                return new PushBuildAction(
-                        project, getRequestBody(request), tokenHeader, diagnosticContext);
-            case "Note Hook":
-                return new NoteBuildAction(
-                        project, getRequestBody(request), tokenHeader, diagnosticContext);
-            case "Pipeline Hook":
-                return new PipelineBuildAction(
-                        project, getRequestBody(request), tokenHeader, diagnosticContext);
-            case "System Hook":
-                return onSystemHook(project, getRequestBody(request), tokenHeader, diagnosticContext);
-            default:
-                diagnosticContext.log(LOGGER, Level.FINEST, "unsupported event header");
-                LOGGER.log(Level.FINE, "Unsupported X-Gitlab-Event header: {0}", eventHeader);
-                return new NoopAction();
+        if (!"Merge Request Hook".equals(eventHeader)
+                && !"Push Hook".equals(eventHeader)
+                && !"Tag Push Hook".equals(eventHeader)
+                && !"Note Hook".equals(eventHeader)
+                && !"Pipeline Hook".equals(eventHeader)
+                && !"System Hook".equals(eventHeader)) {
+            diagnosticContext.log(LOGGER, Level.FINEST, "unsupported event header");
+            LOGGER.log(Level.FINE, "Unsupported X-Gitlab-Event header: {0}", eventHeader);
+            return new NoopAction();
+        }
+
+        // Read the body separately so a read failure is not
+        // incorrectly reported as an action construction failure.
+        String requestBody = getRequestBody(request, diagnosticContext);
+
+        try {
+            switch (eventHeader) {
+                case "Merge Request Hook":
+                    return new MergeRequestBuildAction(
+                            project, requestBody, tokenHeader, diagnosticContext);
+                case "Push Hook":
+                case "Tag Push Hook":
+                    return new PushBuildAction(
+                            project, requestBody, tokenHeader, diagnosticContext);
+                case "Note Hook":
+                    return new NoteBuildAction(
+                            project, requestBody, tokenHeader, diagnosticContext);
+                case "Pipeline Hook":
+                    return new PipelineBuildAction(
+                            project, requestBody, tokenHeader, diagnosticContext);
+                case "System Hook":
+                    return onSystemHook(project, requestBody, tokenHeader, diagnosticContext);
+                default:
+                    return new NoopAction();
+            }
+        } catch (RuntimeException exception) {
+            diagnosticContext.log(
+                    LOGGER,
+                    Level.FINEST,
+                    "webhook action construction failed");
+            throw exception;
         }
     }
 
@@ -212,14 +239,23 @@ public class ActionResolver {
         }
     }
 
-    private String getRequestBody(StaplerRequest2 request) {
+    private String getRequestBody(
+            StaplerRequest2 request,
+            WebhookDiagnosticContext diagnosticContext) {
+
         String requestBody;
 
         try {
             Charset charset =
-                    request.getCharacterEncoding() == null ? UTF_8 : Charset.forName(request.getCharacterEncoding());
+                    request.getCharacterEncoding() == null
+                            ? UTF_8
+                            : Charset.forName(request.getCharacterEncoding());
             requestBody = IOUtils.toString(request.getInputStream(), charset);
         } catch (IOException e) {
+            diagnosticContext.log(
+                    LOGGER,
+                    Level.FINEST,
+                    "request body reading failed");
             throw HttpResponses.error(500, "Failed to read request body");
         }
 

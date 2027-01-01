@@ -134,7 +134,6 @@ abstract class BuildWebHookAction implements WebHookAction {
 
                     String message = "%s is missing the %s/%s permission"
                             .formatted(authentication.getName(), permission.group.title, permission.name);
-                    LOGGER.finest("Unauthorized (Did you forget to add API Token to the web hook ?)");
                     throw HttpResponses.errorWithoutStack(403, message);
                 }
             }

@@ -145,6 +145,7 @@ public class PushBuildAction extends BuildWebHookAction {
                                         toArray(project.getName(), gitSCMSource.getRemote()));
                                 checkPermission(Item.BUILD);
                                 ((SCMSourceOwner) project).onSCMSourceUpdated(scmSource);
+                                logDiagnostic("SCM source notification completed successfully");
                             } else {
                                 logDiagnostic("SCM source notification skipped: ignore-on-push trait is configured");
                                 LOGGER.log(
@@ -169,7 +170,6 @@ public class PushBuildAction extends BuildWebHookAction {
                         logDiagnostic("SCM source notification rejected: required permission denied");
                         String message = "%s is missing the %s/%s permission"
                                 .formatted(authentication.getName(), permission.group.title, permission.name);
-                        LOGGER.finest("Unauthorized, cannot start indexing on SCMSourceOwner object");
                         throw HttpResponses.errorWithoutStack(403, message);
                     }
                 }

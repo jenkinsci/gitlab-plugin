@@ -12,7 +12,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.PipelineHook;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.User;
+import com.dabsquared.gitlabjenkins.testing.TestLogHandler;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
+import com.dabsquared.gitlabjenkins.webhook.WebhookDiagnosticContext;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
 import hudson.model.BuildListener;
@@ -23,6 +25,8 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
@@ -95,9 +99,43 @@ class PipelineHookTriggerHandlerImplTest {
         git.close();
     }
 
-    /**
-     * always triggers since pipeline events do not contain ci skip message
-     */
+    @Test
+    void pipeline_missingGitLabConnection_logsCorrelatedDiagnostic() throws Exception {
+        Logger logger = Logger.getLogger(PipelineHookTriggerHandlerImpl.class.getName());
+        Level previousLevel = logger.getLevel();
+        TestLogHandler logHandler = new TestLogHandler();
+        WebhookDiagnosticContext diagnosticContext = WebhookDiagnosticContext.create();
+
+        logger.setLevel(Level.FINEST);
+        logger.addHandler(logHandler);
+
+        try {
+            FreeStyleProject project = jenkins.createFreeStyleProject();
+
+            // Use an empty allowed-state list so the test does not schedule a build.
+            PipelineHookTriggerHandler handler = new PipelineHookTriggerHandlerImpl(new ArrayList<>());
+
+            handler.handle(
+                    project,
+                    pipelineHook,
+                    false,
+                    newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
+                    newMergeRequestLabelFilter(null),
+                    diagnosticContext);
+
+            assertThat(
+                    logHandler.getRecords().stream()
+                            .anyMatch(record -> record.getMessage().equals("Webhook [id={0}] {1}")
+                                    && diagnosticContext.getCorrelationId().equals(record.getParameters()[0])
+                                    && "GitLab API lookups skipped: connection or client unavailable"
+                                            .equals(record.getParameters()[1])),
+                    is(true));
+        } finally {
+            logger.removeHandler(logHandler);
+            logger.setLevel(previousLevel);
+        }
+    }
+
     @Test
     void pipeline_ciSkip() throws Exception {
         final OneShotEvent buildTriggered = new OneShotEvent();

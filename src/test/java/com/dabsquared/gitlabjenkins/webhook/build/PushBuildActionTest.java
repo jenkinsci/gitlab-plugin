@@ -17,6 +17,7 @@ import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.PushHook;
 import com.dabsquared.gitlabjenkins.trigger.TriggerOpenMergeRequest;
 import hudson.model.FreeStyleProject;
+import hudson.model.Item;
 import hudson.security.ACL;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -114,10 +115,12 @@ class PushBuildActionTest {
         ACL acl = mock(ACL.class);
         when(item.getSCMSources()).thenReturn(Collections.singletonList(source));
         when(item.getACL()).thenReturn(acl);
+        when(acl.hasPermission(any(), any())).thenReturn(true);
+
         assertThrows(
                 HttpResponses.HttpResponseException.class,
                 () -> new PushBuildAction(item, getJson("PushEvent.json"), null).execute(response));
-        item.onSCMSourceUpdated(source);
+
         verify(item).onSCMSourceUpdated(isA(GitSCMSource.class));
     }
 
@@ -127,9 +130,11 @@ class PushBuildActionTest {
         source.getTraits().add(new IgnoreOnPushNotificationTrait());
         SCMSourceOwner item = mock(SCMSourceOwner.class);
         when(item.getSCMSources()).thenReturn(Collections.singletonList(source));
+
         assertThrows(
                 HttpResponses.HttpResponseException.class,
                 () -> new PushBuildAction(item, getJson("PushEvent.json"), null).execute(response));
+
         verify(item, never()).onSCMSourceUpdated(isA(GitSCMSource.class));
     }
 }
