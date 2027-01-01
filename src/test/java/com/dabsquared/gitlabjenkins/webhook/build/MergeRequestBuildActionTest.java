@@ -14,6 +14,7 @@ import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.cause.CauseData;
 import com.dabsquared.gitlabjenkins.cause.GitLabWebHookCause;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.MergeRequestHook;
+import com.dabsquared.gitlabjenkins.testhelpers.LoopbackGitRepository;
 import com.dabsquared.gitlabjenkins.trigger.TriggerOpenMergeRequest;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
 import hudson.model.FreeStyleProject;
@@ -27,12 +28,11 @@ import jakarta.servlet.ServletException;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import org.apache.commons.io.IOUtils;
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
@@ -53,6 +53,9 @@ class MergeRequestBuildActionTest {
 
     @TempDir
     private File tmp;
+
+    @RegisterExtension
+    final LoopbackGitRepository repository = new LoopbackGitRepository();
 
     @Mock
     private StaplerResponse2 response;
@@ -84,13 +87,9 @@ class MergeRequestBuildActionTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        Git.init().setDirectory(tmp).call();
-        File.createTempFile("test", null, tmp);
-        Git git = Git.open(tmp);
-        git.add().addFilepattern("test");
-        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
-        commitSha1 = commit.getId().getName();
-        gitRepoUrl = tmp.toURI().toString();
+        repository.start(tmp);
+        commitSha1 = repository.commit();
+        gitRepoUrl = repository.url();
 
         // some defaults of the trigger
         trigger.setBranchFilterType(BranchFilterType.All);

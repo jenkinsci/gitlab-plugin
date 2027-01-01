@@ -1,7 +1,9 @@
 package com.dabsquared.gitlabjenkins.webhook.status;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
+import com.dabsquared.gitlabjenkins.testhelpers.LoopbackGitRepository;
 import hudson.Launcher;
 import hudson.model.AbstractBuild;
 import hudson.model.BuildListener;
@@ -16,12 +18,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.revwalk.RevCommit;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.TestBuilder;
@@ -45,6 +48,9 @@ abstract class BuildStatusActionTest {
     @TempDir
     private File tmp;
 
+    @RegisterExtension
+    final LoopbackGitRepository repository = new LoopbackGitRepository();
+
     protected String commitSha1;
     protected String branch = "master";
 
@@ -60,13 +66,9 @@ abstract class BuildStatusActionTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        Git.init().setDirectory(tmp).call();
-        File.createTempFile("test", null, tmp);
-        Git git = Git.open(tmp);
-        git.add().addFilepattern("test");
-        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
-        commitSha1 = commit.getId().getName();
-        gitRepoUrl = tmp.toURI().toString();
+        repository.start(tmp);
+        commitSha1 = repository.commit();
+        gitRepoUrl = repository.url();
     }
 
     @Test
@@ -117,15 +119,30 @@ abstract class BuildStatusActionTest {
                 return true;
             }
         });
-        FreeStyleBuild build = testProject.scheduleBuild2(0).waitForStart();
-        buildStarted.block();
+        try {
+            FreeStyleBuild build =
+                    testProject.scheduleBuild2(0).getStartCondition().get(30, TimeUnit.SECONDS);
+            buildStarted.block(TimeUnit.SECONDS.toMillis(30));
+            assertTrue(
+                    buildStarted.isSignaled(),
+                    () -> "Builder did not start; result: " + build.getResult() + "\n"
+                            + String.join("\n", getBuildLog(build)));
 
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        mockResponse(out);
-        getBuildStatusAction(testProject).execute(response);
-        keepRunning.signal();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            mockResponse(out);
+            getBuildStatusAction(testProject).execute(response);
+            assertRunningBuild(build, out, response);
+        } finally {
+            keepRunning.signal();
+        }
+    }
 
-        assertRunningBuild(build, out, response);
+    private static List<String> getBuildLog(FreeStyleBuild build) {
+        try {
+            return build.getLog(100);
+        } catch (IOException e) {
+            return List.of("Could not read build log: " + e);
+        }
     }
 
     @Test
