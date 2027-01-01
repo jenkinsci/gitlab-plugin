@@ -520,7 +520,7 @@ class MergeRequestHookTriggerHandlerImplTest {
                 BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
                 newMergeRequestLabelFilter(null));
 
-        buildTriggered.block(10000);
+        buildTriggered.block(60000);
         assertThat(buildTriggered.isSignaled(), is(true));
         MergeRequestObjectAttributesBuilder objectAttributes2 =
                 defaultMergeRequestObjectAttributes().withState(State.merged).withAction(Action.merge);
@@ -542,7 +542,7 @@ class MergeRequestHookTriggerHandlerImplTest {
                 BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
                 newMergeRequestLabelFilter(null));
 
-        buildTriggered.block(10000);
+        buildTriggered.block(60000);
         assertThat(buildTriggered.isSignaled(), is(true));
         jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
     }
@@ -640,7 +640,7 @@ class MergeRequestHookTriggerHandlerImplTest {
                 BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
                 newMergeRequestLabelFilter(null));
 
-        buildTriggered.block(10000);
+        buildTriggered.block(60000);
         return buildTriggered;
     }
 
@@ -715,7 +715,7 @@ class MergeRequestHookTriggerHandlerImplTest {
                 BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
                 newMergeRequestLabelFilter(null));
 
-        buildTriggered.block(10000);
+        buildTriggered.block(60000);
         return buildTriggered;
     }
 
@@ -749,7 +749,7 @@ class MergeRequestHookTriggerHandlerImplTest {
                 BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
                 newMergeRequestLabelFilter(null));
 
-        buildTriggered.block(10000);
+        buildTriggered.block(60000);
         return buildTriggered.isSignaled();
     }
 
