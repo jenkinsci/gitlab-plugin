@@ -1,0 +1,8 @@
+unclassified:
+  gitLabConnectionConfig:
+    useAuthenticatedEndpoint: false
+    connections:
+      - name: "minimal_gitlab_server"
+        url: "https://gitlab.example.com/"
+        apiTokenId: gitlab_token
+        ignoreCertificateErrors: false

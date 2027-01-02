@@ -1,7 +1,10 @@
 package com.dabsquared.gitlabjenkins.trigger.handler.merge;
 
 import static com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.CommitBuilder.commit;
+import static com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.MergeRequestChangedLabelsBuilder.mergeRequestChangedLabels;
+import static com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.MergeRequestChangesBuilder.mergeRequestChanges;
 import static com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.MergeRequestHookBuilder.mergeRequestHook;
+import static com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.MergeRequestLabelBuilder.mergeRequestLabel;
 import static com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.MergeRequestObjectAttributesBuilder.mergeRequestObjectAttributes;
 import static com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.ProjectBuilder.project;
 import static com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.UserBuilder.user;
@@ -14,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.Action;
+import com.dabsquared.gitlabjenkins.gitlab.hook.model.MergeRequestChanges;
+import com.dabsquared.gitlabjenkins.gitlab.hook.model.MergeRequestLabel;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.State;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.User;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.builder.generated.MergeRequestObjectAttributesBuilder;
@@ -31,6 +36,7 @@ import hudson.plugins.git.GitSCM;
 import hudson.util.OneShotEvent;
 import java.io.File;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import jenkins.model.Jenkins;
 import org.junit.jupiter.api.BeforeAll;
@@ -464,6 +470,42 @@ class MergeRequestHookTriggerHandlerImplTest {
     }
 
     @Test
+    void mergeRequest_build_without_new_commits_when_first_configured_label_added() throws Exception {
+        final AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        OneShotEvent buildTriggered = doHandleAddedLabel("ci, ready for QA", "ci", buildHolder);
+
+        assertThat(buildTriggered.isSignaled(), is(true));
+        jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
+    }
+
+    @Test
+    void mergeRequest_build_without_new_commits_when_configured_label_after_space_added() throws Exception {
+        final AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        OneShotEvent buildTriggered = doHandleAddedLabel("ci, ready for QA", "ready for QA", buildHolder);
+
+        assertThat(buildTriggered.isSignaled(), is(true));
+        jenkins.assertBuildStatusSuccess(jenkins.waitForCompletion(buildHolder.get()));
+    }
+
+    @Test
+    void mergeRequest_do_not_build_without_new_commits_when_other_label_added() throws Exception {
+        final AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        OneShotEvent buildTriggered = doHandleAddedLabel("ci, ready for QA", "documentation", buildHolder);
+
+        assertThat(buildTriggered.isSignaled(), is(false));
+        assertNull(buildHolder.get());
+    }
+
+    @Test
+    void mergeRequest_do_not_build_without_new_commits_when_configured_labels_are_blank() throws Exception {
+        final AtomicReference<FreeStyleBuild> buildHolder = new AtomicReference<>();
+        OneShotEvent buildTriggered = doHandleAddedLabel(" , ", "ci", buildHolder);
+
+        assertThat(buildTriggered.isSignaled(), is(false));
+        assertNull(buildHolder.get());
+    }
+
+    @Test
     void mergeRequest_build_only_when_approved_and_not_when_updated() throws Exception {
         mergeRequest_build_only_when_approved(Action.update);
     }
@@ -678,9 +720,42 @@ class MergeRequestHookTriggerHandlerImplTest {
                 buildHolder);
     }
 
+    private OneShotEvent doHandleAddedLabel(
+            String labelsThatForcesBuildIfAdded, String addedLabel, AtomicReference<FreeStyleBuild> buildHolder)
+            throws Exception {
+        MergeRequestHookTriggerHandler mergeRequestHookTriggerHandler = withConfig()
+                .setTriggerOnlyIfNewCommitsPushed(true)
+                .setTriggerOpenMergeRequest(TriggerOpenMergeRequest.source)
+                .setLabelsThatForcesBuildIfAdded(labelsThatForcesBuildIfAdded)
+                .build();
+        MergeRequestLabel existing =
+                mergeRequestLabel().withId(1).withTitle("bug").build();
+        MergeRequestLabel added =
+                mergeRequestLabel().withId(2).withTitle(addedLabel).build();
+        return doHandle(
+                mergeRequestHookTriggerHandler,
+                defaultMergeRequestObjectAttributes().withAction(Action.update),
+                mergeRequestChanges()
+                        .withLabels(mergeRequestChangedLabels()
+                                .withPrevious(List.of(existing))
+                                .withCurrent(List.of(existing, added))
+                                .build())
+                        .build(),
+                buildHolder);
+    }
+
     private OneShotEvent doHandle(
             MergeRequestHookTriggerHandler mergeRequestHookTriggerHandler,
             MergeRequestObjectAttributesBuilder objectAttributes,
+            AtomicReference<FreeStyleBuild> buildHolder)
+            throws Exception {
+        return doHandle(mergeRequestHookTriggerHandler, objectAttributes, null, buildHolder);
+    }
+
+    private OneShotEvent doHandle(
+            MergeRequestHookTriggerHandler mergeRequestHookTriggerHandler,
+            MergeRequestObjectAttributesBuilder objectAttributes,
+            MergeRequestChanges changes,
             AtomicReference<FreeStyleBuild> buildHolder)
             throws Exception {
         repository.start(tmp);
@@ -710,6 +785,7 @@ class MergeRequestHookTriggerHandlerImplTest {
                         .withProject(project()
                                 .withWebUrl("https://gitlab.org/test.git")
                                 .build())
+                        .withChanges(changes)
                         .build(),
                 true,
                 BranchFilterFactory.newBranchFilter(branchFilterConfig().build(BranchFilterType.All)),
