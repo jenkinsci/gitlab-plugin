@@ -1,5 +1,6 @@
 package com.dabsquared.gitlabjenkins.webhook.build;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -17,6 +18,7 @@ import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import org.kohsuke.stapler.HttpResponses;
 import org.kohsuke.stapler.StaplerResponse2;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -63,6 +65,20 @@ class PipelineBuildActionTest {
                 () -> new PipelineBuildAction(testProject, getJson("PipelineFailureEvent.json"), null)
                         .execute(response));
         verify(trigger).onPost(any(PipelineHook.class));
+    }
+
+    @Test
+    void acceptsPipelineIdsLargerThanAnInt() throws Exception {
+        // GitLab.com pipeline ids no longer fit in an int
+        String json = getJson("PipelineEvent.json").replaceFirst("\"id\": 31,", "\"id\": 3195834604,");
+
+        assertThrows(
+                HttpResponses.HttpResponseException.class,
+                () -> new PipelineBuildAction(testProject, json, null).execute(response));
+
+        ArgumentCaptor<PipelineHook> hook = ArgumentCaptor.forClass(PipelineHook.class);
+        verify(trigger).onPost(hook.capture());
+        assertEquals((Object) 3195834604L, hook.getValue().getObjectAttributes().getId());
     }
 
     private String getJson(String name) throws Exception {
