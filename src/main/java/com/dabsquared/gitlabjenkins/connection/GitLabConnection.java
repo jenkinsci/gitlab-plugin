@@ -44,6 +44,8 @@ import org.kohsuke.stapler.interceptor.RequirePOST;
  * @author Robin Müller
  */
 public class GitLabConnection extends AbstractDescribableImpl<GitLabConnection> {
+    private static final int DEFAULT_TIMEOUT = 10;
+
     private final String name;
     private final String url;
     private transient String apiToken;
@@ -85,7 +87,10 @@ public class GitLabConnection extends AbstractDescribableImpl<GitLabConnection> 
                 name,
                 url,
                 apiTokenId,
-                getGitLabClientBuilderById(clientBuilderId),
+                // Configuration as Code can leave the client builder out, so default to autodetect
+                // like the configuration form does.
+                getGitLabClientBuilderById(
+                        clientBuilderId == null || clientBuilderId.isBlank() ? "autodetect" : clientBuilderId),
                 ignoreCertificateErrors,
                 connectionTimeout,
                 readTimeout);
@@ -105,8 +110,9 @@ public class GitLabConnection extends AbstractDescribableImpl<GitLabConnection> 
         this.apiTokenId = apiTokenId;
         this.clientBuilder = clientBuilder;
         this.ignoreCertificateErrors = ignoreCertificateErrors;
-        this.connectionTimeout = connectionTimeout;
-        this.readTimeout = readTimeout;
+        // Configuration as Code can leave the timeouts out, so use the same defaults as the configuration form.
+        this.connectionTimeout = connectionTimeout == null ? Integer.valueOf(DEFAULT_TIMEOUT) : connectionTimeout;
+        this.readTimeout = readTimeout == null ? Integer.valueOf(DEFAULT_TIMEOUT) : readTimeout;
         clientCache = new HashMap<>();
     }
 
