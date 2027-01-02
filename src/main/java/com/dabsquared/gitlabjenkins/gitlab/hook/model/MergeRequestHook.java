@@ -15,6 +15,7 @@ public class MergeRequestHook extends WebHook {
     /*
         "user": {...},
         "assignee": {...},
+        "assignees": [{...}],
         "project": {...},
         "object_attributes": {...},
         "labels": [{...}],
@@ -22,6 +23,7 @@ public class MergeRequestHook extends WebHook {
     */
     private User user;
     private User assignee;
+    private List<User> assignees;
     private Project project;
     private MergeRequestObjectAttributes objectAttributes;
     private List<MergeRequestLabel> labels;
@@ -41,6 +43,14 @@ public class MergeRequestHook extends WebHook {
 
     public void setAssignee(User assignee) {
         this.assignee = assignee;
+    }
+
+    public List<User> getAssignees() {
+        return assignees;
+    }
+
+    public void setAssignees(List<User> assignees) {
+        this.assignees = assignees;
     }
 
     public Project getProject() {
@@ -87,6 +97,7 @@ public class MergeRequestHook extends WebHook {
         return new EqualsBuilder()
                 .append(user, that.user)
                 .append(assignee, that.assignee)
+                .append(assignees, that.assignees)
                 .append(project, that.project)
                 .append(objectAttributes, that.objectAttributes)
                 .append(labels, that.labels)
@@ -99,6 +110,7 @@ public class MergeRequestHook extends WebHook {
         return new HashCodeBuilder(17, 37)
                 .append(user)
                 .append(assignee)
+                .append(assignees)
                 .append(project)
                 .append(objectAttributes)
                 .append(labels)
@@ -111,6 +123,7 @@ public class MergeRequestHook extends WebHook {
         return new ToStringBuilder(this)
                 .append("user", user)
                 .append("assignee", assignee)
+                .append("assignees", assignees)
                 .append("project", project)
                 .append("objectAttributes", objectAttributes)
                 .append("labels", labels)

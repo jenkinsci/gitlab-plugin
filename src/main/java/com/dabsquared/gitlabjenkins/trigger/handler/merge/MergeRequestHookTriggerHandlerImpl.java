@@ -30,6 +30,7 @@ import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -274,8 +275,7 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
                 .withMergeRequestIid(hook.getObjectAttributes().getIid())
                 .withMergeRequestState(hook.getObjectAttributes().getState().toString())
                 .withMergedByUser(hook.getUser() == null ? null : hook.getUser().getUsername())
-                .withMergeRequestAssignee(
-                        hook.getAssignee() == null ? null : hook.getAssignee().getUsername())
+                .withMergeRequestAssignee(retrieveAssignee(hook))
                 .withMergeRequestTargetProjectId(hook.getObjectAttributes().getTargetProjectId())
                 .withMergeRequestLabels(
                         hook.getLabels() == null
@@ -293,6 +293,24 @@ class MergeRequestHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<M
                 .withLastCommit(hook.getObjectAttributes().getLastCommit().getId())
                 .withTargetProjectUrl(hook.getObjectAttributes().getTarget().getWebUrl())
                 .build();
+    }
+
+    /**
+     * GitLab sends the assignees of a merge request as an {@code assignees} list, since merge requests can have
+     * more than one. Older GitLab versions sent only a single {@code assignee}, so that is the fallback.
+     */
+    private static String retrieveAssignee(MergeRequestHook hook) {
+        if (hook.getAssignees() != null) {
+            String usernames = hook.getAssignees().stream()
+                    .filter(Objects::nonNull)
+                    .map(User::getUsername)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.joining(","));
+            if (!usernames.isEmpty()) {
+                return usernames;
+            }
+        }
+        return hook.getAssignee() == null ? null : hook.getAssignee().getUsername();
     }
 
     @Override
