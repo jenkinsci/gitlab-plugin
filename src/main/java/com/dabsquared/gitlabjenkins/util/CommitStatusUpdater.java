@@ -117,7 +117,7 @@ public class CommitStatusUpdater {
                         LOGGER.log(
                                 Level.INFO,
                                 "Updating build '%s' to '%s'".formatted(gitLabBranchBuild.getProjectId(), state));
-                        Integer pipelineId = null;
+                        Long pipelineId = null;
                         if (shouldAttachStatusToMergeRequestPipeline(attachStatusToMergeRequestPipeline)) {
                             pipelineId = resolveMergeRequestPipelineId(
                                     current_client,
@@ -250,7 +250,7 @@ public class CommitStatusUpdater {
      * update that had no real pipeline to attach to): the whole point of this is keeping a
      * build's result visible to the MR's head_pipeline, which a push pipeline isn't.
      */
-    private static Integer resolveMergeRequestPipelineId(GitLabClient client, String projectId, String sha) {
+    private static Long resolveMergeRequestPipelineId(GitLabClient client, String projectId, String sha) {
         try {
             // Filter server-side so the MR pipeline isn't pushed off the first result page by
             // other pipelines for the same SHA; re-check client-side because older GitLab

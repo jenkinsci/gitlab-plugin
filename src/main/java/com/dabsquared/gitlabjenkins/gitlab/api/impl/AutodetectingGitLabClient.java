@@ -223,7 +223,7 @@ final class AutodetectingGitLabClient implements GitLabClient {
             final String context,
             final String targetUrl,
             final String description,
-            final Integer pipelineId) {
+            final Long pipelineId) {
         execute(new GitLabOperation<Void>() {
             @Override
             Void execute(GitLabClient client) {
@@ -242,7 +242,7 @@ final class AutodetectingGitLabClient implements GitLabClient {
             final String context,
             final String targetUrl,
             final String description,
-            final Integer pipelineId) {
+            final Long pipelineId) {
         execute(new GitLabOperation<Void>() {
             @Override
             Void execute(GitLabClient client) {

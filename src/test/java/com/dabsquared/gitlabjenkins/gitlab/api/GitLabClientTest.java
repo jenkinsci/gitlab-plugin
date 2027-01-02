@@ -27,24 +27,24 @@ class GitLabClientTest {
 
     @Test
     void defaultGetPipelinesFiltersBySha() {
-        assertEquals(List.of(1, 2), ids(client.getPipelines("project", "aaa", null)));
+        assertEquals(List.of(1L, 2L), ids(client.getPipelines("project", "aaa", null)));
     }
 
     @Test
     void defaultGetPipelinesFiltersByShaAndSource() {
-        assertEquals(List.of(2), ids(client.getPipelines("project", "aaa", "merge_request_event")));
+        assertEquals(List.of(2L), ids(client.getPipelines("project", "aaa", "merge_request_event")));
     }
 
     @Test
     void defaultGetPipelinesWithoutFiltersReturnsEverything() {
-        assertEquals(List.of(1, 2, 3), ids(client.getPipelines("project", null, null)));
+        assertEquals(List.of(1L, 2L, 3L), ids(client.getPipelines("project", null, null)));
     }
 
-    private static List<Integer> ids(List<Pipeline> pipelines) {
+    private static List<Long> ids(List<Pipeline> pipelines) {
         return pipelines.stream().map(Pipeline::getId).toList();
     }
 
-    private static Pipeline pipeline(int id, String sha, String source) {
+    private static Pipeline pipeline(long id, String sha, String source) {
         Pipeline pipeline = new Pipeline();
         pipeline.setId(id);
         pipeline.setSha(sha);

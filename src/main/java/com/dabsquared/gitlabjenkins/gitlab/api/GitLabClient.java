@@ -80,7 +80,7 @@ public interface GitLabClient {
             String context,
             String targetUrl,
             String description,
-            Integer pipelineId) {
+            Long pipelineId) {
         changeBuildStatus(projectId, sha, state, ref, context, targetUrl, description);
     }
 
@@ -92,7 +92,7 @@ public interface GitLabClient {
             String context,
             String targetUrl,
             String description,
-            Integer pipelineId) {
+            Long pipelineId) {
         changeBuildStatus(projectId, sha, state, ref, context, targetUrl, description);
     }
 

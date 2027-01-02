@@ -144,7 +144,7 @@ interface V3GitLabApiProxy extends GitLabApiProxy {
             @FormParam("context") String context,
             @FormParam("target_url") String targetUrl,
             @FormParam("description") String description,
-            @FormParam("pipeline_id") Integer pipelineId);
+            @FormParam("pipeline_id") Long pipelineId);
 
     @POST
     @Produces(MediaType.APPLICATION_JSON)
@@ -159,7 +159,7 @@ interface V3GitLabApiProxy extends GitLabApiProxy {
             @FormParam("context") String context,
             @FormParam("target_url") String targetUrl,
             @FormParam("description") String description,
-            @FormParam("pipeline_id") Integer pipelineId);
+            @FormParam("pipeline_id") Long pipelineId);
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
