@@ -5,6 +5,7 @@ import static com.dabsquared.gitlabjenkins.connection.GitLabConnectionProperty.g
 import com.dabsquared.gitlabjenkins.cause.GitLabWebHookCause;
 import com.dabsquared.gitlabjenkins.gitlab.api.GitLabClient;
 import com.dabsquared.gitlabjenkins.gitlab.api.model.MergeRequest;
+import hudson.AbortException;
 import hudson.Extension;
 import hudson.model.Run;
 import hudson.model.TaskListener;
@@ -105,14 +106,14 @@ public class AcceptGitLabMergeRequestStep extends Step {
                             client.acceptMergeRequest(
                                     mergeRequest, getCommitMessage(mergeRequest), step.removeSourceBranch);
                         } catch (WebApplicationException | ProcessingException e) {
-                            printf(
-                                    "Failed to accept merge request for project '%s': %s%n",
-                                    mergeRequest.getProjectId(), e.getMessage());
                             LOGGER.log(
                                     Level.SEVERE,
                                     "Failed to accept merge request for project '%s'"
                                             .formatted(mergeRequest.getProjectId()),
                                     e);
+                            // Fail the step so the Pipeline can tell that the merge request was not merged.
+                            throw new AbortException("Failed to accept merge request for project '%s': %s"
+                                    .formatted(mergeRequest.getProjectId(), e.getMessage()));
                         }
                     }
                 }
@@ -138,15 +139,6 @@ public class AcceptGitLabMergeRequestStep extends Step {
                 LOGGER.log(Level.FINE, "failed to print message {0} due to null TaskListener", message);
             } else {
                 listener.getLogger().println(message);
-            }
-        }
-
-        private void printf(String message, Object... args) {
-            TaskListener listener = getTaskListener();
-            if (listener == null) {
-                LOGGER.log(Level.FINE, "failed to print message {0} due to null TaskListener", message.formatted(args));
-            } else {
-                listener.getLogger().printf(message, args);
             }
         }
 
