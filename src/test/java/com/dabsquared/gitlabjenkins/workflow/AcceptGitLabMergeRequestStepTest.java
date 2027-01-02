@@ -32,6 +32,7 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import org.mockserver.client.MockServerClient;
 import org.mockserver.junit.jupiter.MockServerExtension;
 import org.mockserver.model.HttpRequest;
+import org.mockserver.verify.VerificationTimes;
 
 @WithJenkins
 @ExtendWith(MockServerExtension.class)
@@ -104,7 +105,7 @@ class AcceptGitLabMergeRequestStepTest {
         WorkflowRun run = runPipeline("acceptGitLabMR()");
 
         jenkins.assertBuildStatus(Result.SUCCESS, run);
-        mockServerClient.verify(acceptRequest());
+        mockServerClient.verify(acceptRequest(), VerificationTimes.once());
     }
 
     private WorkflowRun runPipeline(String script) throws Exception {
