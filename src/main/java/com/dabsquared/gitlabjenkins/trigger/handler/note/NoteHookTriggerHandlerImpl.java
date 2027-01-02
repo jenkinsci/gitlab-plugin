@@ -14,6 +14,7 @@ import com.dabsquared.gitlabjenkins.trigger.handler.AbstractWebHookTriggerHandle
 import hudson.model.Job;
 import hudson.plugins.git.GitSCM;
 import hudson.plugins.git.RevisionParameterAction;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -38,6 +39,12 @@ class NoteHookTriggerHandlerImpl extends AbstractWebHookTriggerHandler<NoteHook>
             boolean ciSkip,
             BranchFilter branchFilter,
             MergeRequestLabelFilter mergeRequestLabelFilter) {
+        if (hook.getMergeRequest() == null) {
+            // GitLab also sends note hooks for comments on commits, issues and snippets.
+            // Only comments on merge requests can trigger a build.
+            LOGGER.log(Level.FINE, "Ignoring note hook for {0}: not a merge request comment", job.getFullName());
+            return;
+        }
         if (isValidTriggerPhrase(hook.getObjectAttributes().getNote())) {
             super.handle(job, hook, ciSkip, branchFilter, mergeRequestLabelFilter);
         }
