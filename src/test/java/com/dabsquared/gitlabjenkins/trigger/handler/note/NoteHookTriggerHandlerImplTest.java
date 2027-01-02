@@ -18,6 +18,7 @@ import com.dabsquared.gitlabjenkins.GitLabPushTrigger;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.NoteHook;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.State;
 import com.dabsquared.gitlabjenkins.gitlab.hook.model.User;
+import com.dabsquared.gitlabjenkins.testhelpers.LoopbackGitRepository;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterFactory;
 import com.dabsquared.gitlabjenkins.trigger.filter.BranchFilterType;
 import hudson.EnvVars;
@@ -31,13 +32,10 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Date;
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.TestBuilder;
@@ -62,6 +60,9 @@ class NoteHookTriggerHandlerImplTest {
 
     @TempDir
     private File tmp;
+
+    @RegisterExtension
+    final LoopbackGitRepository repository = new LoopbackGitRepository();
 
     private NoteHookTriggerHandler noteHookTriggerHandler;
 
@@ -146,13 +147,7 @@ class NoteHookTriggerHandlerImplTest {
 
     private void note_build(User webhookUser, String expectedName, String expectedUsername, String expectedEmail)
             throws Exception {
-        Git.init().setDirectory(tmp).call();
-        File.createTempFile("test", null, tmp);
-        Git git = Git.open(tmp);
-        git.add().addFilepattern("test");
-        RevCommit commit = git.commit().setSign(false).setMessage("test").call();
-        ObjectId head = git.getRepository().resolve(Constants.HEAD);
-        String repositoryUrl = tmp.toURI().toString();
+        repository.start(tmp);
         final String rawPayload = "{\"object_kind\":\"note\",\"extra\":\"test-value\"}";
 
         final OneShotEvent buildTriggered = new OneShotEvent();
@@ -162,7 +157,7 @@ class NoteHookTriggerHandlerImplTest {
         trigger.setExposeRawWebhookPayload(true);
         project.addTrigger(trigger);
 
-        project.setScm(new GitSCM(repositoryUrl));
+        project.setScm(new GitSCM(repository.url()));
         project.getBuildersList().add(new TestBuilder() {
             @Override
             public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener)
@@ -192,8 +187,7 @@ class NoteHookTriggerHandlerImplTest {
                         .withUrl("https://gitlab.org/test/merge_requests/1#note_1")
                         .build())
                 .withMergeRequest(mergeRequestObjectAttributes()
-                        .withTargetBranch(
-                                "refs/heads/" + git.nameRev().add(head).call().get(head))
+                        .withTargetBranch("refs/heads/" + repository.branch())
                         .withState(State.opened)
                         .withIid(1)
                         .withTitle("test")
@@ -228,7 +222,7 @@ class NoteHookTriggerHandlerImplTest {
                                         .build()))
                         .withLastCommit(
                                 commit().withAuthor(user().withName("test").build())
-                                        .withId(commit.getName())
+                                        .withId(repository.commit())
                                         .build())
                         .withSource(project()
                                 .withName("test")
